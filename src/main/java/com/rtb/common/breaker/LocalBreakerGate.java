@@ -9,12 +9,11 @@ import com.rtb.common.CircuitBreaker;
  * {@code local} / {@code sentinel} 之间切换，其余配置不变，对比同一故障演练下的
  * 「熔断打开时刻、短路比例、恢复耗时、P99」。没有这条基线，「换成 Sentinel 更好」就只是一句话。
  *
- * <p><b>注意它保留了原实现的一个已知缺陷</b>（刻意不改，否则对照基线就不叫基线了）：
+ * <p><b>历史注记</b>：原实现曾刻意保留一个已知缺陷作 A/B 对照——
  * {@code CircuitBreaker#onFailure()} 在 {@code OPEN} 状态下也会
- * {@code openedAt.set(now)} 重置冷却计时。DB 变慢时池里积压的僵尸任务会陆续回报失败，
- * 每次都把冷却往后推，<b>冷却期可能永远走不完</b>，表现为「重启才恢复」。
- * Sentinel 版没有这个问题（状态机由框架托管，熔断期内不再接收失败回报）。
- * 这正好是对照实验里值得观察的一条差异。
+ * {@code openedAt.set(now)} 重置冷却计时，导致冷却期可能永远走不完。
+ * <b>2026-11-24 已在 {@code CircuitBreaker} 中修复</b>（OPEN 态失败回报直接忽略），
+ * 修复前的对照数据见 {@code data/bench_sentinel_ab.md}。
  */
 public class LocalBreakerGate implements BreakerGate {
 

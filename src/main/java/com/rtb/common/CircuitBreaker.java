@@ -65,10 +65,16 @@ public class CircuitBreaker {
 
     /** 依赖调用失败：计数 +1；达阈值或探活失败则 OPEN。 */
     public void onFailure() {
-        if (state.get() == State.HALF_OPEN) {
+        State s = state.get();
+        if (s == State.HALF_OPEN) {
             probeInFlight.set(false);
             openedAt.set(System.currentTimeMillis());
             state.set(State.OPEN);
+            return;
+        }
+        // OPEN 态收到失败回报（如迟到的僵尸任务）：只忽略，绝不能更新计数或重置 openedAt
+        // ——否则冷却起点被不断往后推，长尾慢请求下冷却期永远走不完（2026-11-24 修复）。
+        if (s == State.OPEN) {
             return;
         }
         if (consecutiveFailures.incrementAndGet() >= failureThreshold) {

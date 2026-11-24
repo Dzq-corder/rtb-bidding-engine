@@ -8,21 +8,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -157,29 +157,32 @@ class FrequencyServiceTest {
     // ---------------- recordWin ----------------
 
     @Test
-    @DisplayName("首次计数（INCR 返回 1）才补 TTL，避免每条请求都发 EXPIRE")
-    void recordWin_setsTtlOnlyOnFirstIncrement() {
-        when(ops.increment(anyString())).thenReturn(1L);
+    @DisplayName("recordWin 用一段 Lua 原子完成 INCR + 首次 EXPIRE（TTL 作为 ARGV 随脚本下发）")
+    void recordWin_executesAtomicLua() {
+        when(redis.execute(any(RedisScript.class), anyList(), anyString())).thenReturn(1L);
 
         service.recordWin("u:1", 101L);
 
-        verify(redis).expire(startsWith("freq:u:1:ad:101:"), eq(172800L), eq(TimeUnit.SECONDS));
+        // TTL 参数必须随脚本下发；「首次才 EXPIRE」的判定在 Redis 端 Lua 内完成，
+        // 消除「INCR 后进程挂掉、key 永不过期」的中间态
+        verify(redis).execute(any(RedisScript.class), anyList(), eq("172800"));
     }
 
     @Test
-    @DisplayName("非首次计数（INCR 返回 2）不再重复设置 TTL")
-    void recordWin_noTtlOnLaterIncrement() {
-        when(ops.increment(anyString())).thenReturn(2L);
+    @DisplayName("每次中标恰好一次脚本调用（原「非首次不再 EXPIRE」的判定已移入 Lua）")
+    void recordWin_singleScriptCallPerWin() {
+        when(redis.execute(any(RedisScript.class), anyList(), anyString())).thenReturn(2L);
 
         service.recordWin("u:1", 101L);
 
-        verify(redis, never()).expire(anyString(), eq(172800L), eq(TimeUnit.SECONDS));
+        verify(redis, times(1)).execute(any(RedisScript.class), anyList(), anyString());
     }
 
     @Test
     @DisplayName("计数失败只记日志，不外抛（不能影响竞价返回）")
     void recordWin_failSilently() {
-        when(ops.increment(anyString())).thenThrow(new RedisConnectionFailureException("mock down"));
+        when(redis.execute(any(RedisScript.class), anyList(), anyString()))
+                .thenThrow(new RedisConnectionFailureException("mock down"));
 
         // 不抛异常即通过
         service.recordWin("u:1", 101L);

@@ -25,7 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>直接验证 M3 Lua 原子扣减的两种结果：
  * ① 预算充足 -> 返回 true 且余额按分精确扣减；
- * ② 余额不足 -> 返回 false 且回写 MySQL status=3（检索阶段即被排除）。
+ * ② 余额不足 -> 返回 false，且<b>不再同步回写 MySQL</b>
+ * （8d84be2 起 {@code deduct} 为纯 Redis 操作，「余额不足 → status=3」的回写
+ * 由 {@code BidService} 收集后交给 {@code ExhaustedBuffer} 异步批量完成，
+ * 此处只验证职责已解耦、状态未被同步误标）。
  *
  * <p>真连 Kafka：上下文含 Kafka 生产者/消费者与 {@code KafkaAdmin}（建 topic），
  * 故需 Kafka broker 可用（本地 docker-compose / CI services）。
@@ -74,12 +77,14 @@ class BudgetServiceTest {
     }
 
     @Test
-    void deduct_failsAndMarksExhaustedWhenBudgetInsufficient() {
+    void deduct_failsWhenBudgetInsufficient_andDoesNotSyncMarkExhausted() {
         boolean ok = budgetService.deduct(900011L, new BigDecimal("0.01"), new BigDecimal("5.00"));
         assertFalse(ok, "余额不足应扣减失败");
 
+        // 8d84be2 后 deduct 是纯 Redis 操作：余额不足的回写由 ExhaustedBuffer 异步批量完成。
+        // 此处验证「不同步误标」——状态保持 1，避免 Redis 抖动时把正常广告永久下线。
         Integer status = jdbcTemplate.queryForObject(
                 "SELECT status FROM ad WHERE id = 900011", Integer.class);
-        assertEquals(3, status, "余额不足应回写 status=3");
+        assertEquals(1, status, "deduct 不应同步回写 status（回写职责已移交 ExhaustedBuffer）");
     }
 }

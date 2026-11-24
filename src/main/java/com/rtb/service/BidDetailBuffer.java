@@ -61,10 +61,10 @@ public class BidDetailBuffer implements InitializingBean, DisposableBean {
     private final AtomicLong flushed = new AtomicLong(0);
 
     private static final String SQL =
-            "INSERT INTO bid_log (request_id, ad_id, advertiser_id, slot_code, user_id, region, age, gender, interests, "
-                    + "candidate_cnt, match_cnt, freq_filtered_cnt, has_ad, win_bid, pay_price, "
+            "INSERT INTO bid_log (request_id, ad_id, advertiser_id, slot_code, user_id, ip, os, ua, region, age, gender, interests, "
+                    + "candidate_cnt, match_cnt, freq_filtered_cnt, has_ad, is_fallback, win_bid, pay_price, "
                     + "cost_ms, candidate_cost, filter_cost, sort_cost, bill_cost, bid_at) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
     public BidDetailBuffer(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -205,11 +205,13 @@ public class BidDetailBuffer implements InitializingBean, DisposableBean {
     private Object[] toParams(BidLog l) {
         return new Object[]{
                 l.getRequestId(), l.getAdId(), l.getAdvertiserId(), l.getSlotCode(), l.getUserId(),
+                l.getIp(), l.getOs(), l.getUa(),
                 l.getRegion(), l.getAge(), l.getGender(), l.getInterests(),
                 l.getCandidateCnt(), l.getMatchCnt(),
                 // 列 NOT NULL：未设置时落 0，避免批量刷盘整批失败
                 l.getFreqFilteredCnt() == null ? 0 : l.getFreqFilteredCnt(),
                 l.getHasAd(),
+                l.getIsFallback() == null ? 0 : l.getIsFallback(),
                 l.getWinBid(), l.getPayPrice(),
                 l.getCostMs(), l.getCandidateCost(), l.getFilterCost(), l.getSortCost(), l.getBillCost(),
                 l.getBidAt()

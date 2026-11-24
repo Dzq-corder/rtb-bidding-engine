@@ -29,8 +29,17 @@ public class BidLog {
 
     private String slotCode;
 
-    /** 用户标识（频控维度）；未传 userId 时为空（此时频控按 IP 计数，不落库） */
+    /** 用户标识（频控维度）；未传 userId 时为空（此时频控按 IP 计数） */
     private String userId;
+
+    /** 客户端 IP（XFF 首段 / RemoteAddr），统计与反作弊维度 */
+    private String ip;
+
+    /** 操作系统（android/ios/...），调用方传 */
+    private String os;
+
+    /** User-Agent，取自 HTTP header */
+    private String ua;
 
     // ---- 请求上下文（用户画像）
 
@@ -54,6 +63,9 @@ public class BidLog {
     private Integer freqFilteredCnt;
 
     private Integer hasAd;
+
+    /** 1=兜底广告（依赖故障/超时/预算耗尽的保底），0=真实竞价胜出；兜底率统计依据 */
+    private Integer isFallback;
 
     private BigDecimal winBid;
 

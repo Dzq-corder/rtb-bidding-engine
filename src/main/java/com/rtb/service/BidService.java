@@ -341,8 +341,11 @@ public class BidService {
             log.setAdId(r.getWinner() != null ? r.getWinner().getAdId() : null);
             log.setAdvertiserId(r.getWinner() != null ? r.getWinner().getAdvertiserId() : null);
             log.setSlotCode(req.getSlotCode());
-            // 频控维度：只落 userId（IP 属临时标识，不入库避免污染统计口径）
+            // 频控维度：userId。IP/OS/UA 为统计与反作弊维度（此前 IP 不入库，2026-11-24 统计补全后放开）
             log.setUserId(req.getUserId());
+            log.setIp(req.getClientIp());
+            log.setOs(req.getOs());
+            log.setUa(req.getUa());
             log.setRegion(req.getRegion());
             log.setAge(req.getAge());
             log.setGender(req.getGender());
@@ -351,6 +354,8 @@ public class BidService {
             log.setMatchCnt(r.getMatchCnt());
             log.setFreqFilteredCnt(freqFiltered);
             log.setHasAd(Boolean.TRUE.equals(r.getHasAd()) ? 1 : 0);
+            // 兜底不再静默：兜底出口（r.fallback=true）落 1，兜底率可直接按此列统计
+            log.setIsFallback(Boolean.TRUE.equals(r.getFallback()) ? 1 : 0);
             log.setWinBid(r.getWinner() != null ? r.getWinner().getBid() : null);
             log.setPayPrice(r.getPayPrice());
             log.setCostMs(costMs);

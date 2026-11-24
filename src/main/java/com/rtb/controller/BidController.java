@@ -32,6 +32,9 @@ public class BidController {
         // 频控兜底维度：未传 userId 时按客户端 IP 计数。
         // IP 只从连接上下文取，不接受调用方直传，避免伪造 IP 绕过频控。
         req.setClientIp(resolveClientIp(httpReq));
+        // 统计维度：User-Agent 只从 header 取（与 os 一样用于设备分布分析）
+        String ua = httpReq.getHeader("User-Agent");
+        req.setUa(ua != null && ua.length() > 256 ? ua.substring(0, 256) : ua);
 
         long t0 = System.nanoTime();
         BidRequest.Result result = bidService.bid(req);

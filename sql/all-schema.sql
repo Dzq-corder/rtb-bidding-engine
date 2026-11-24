@@ -98,6 +98,9 @@ CREATE TABLE bid_log (
   advertiser_id  INT UNSIGNED             DEFAULT NULL COMMENT '胜出广告主 ID，has_ad=0 时 NULL',
   slot_code      VARCHAR(32)     NOT NULL COMMENT '广告位',
   user_id        VARCHAR(64)              DEFAULT NULL COMMENT '用户标识（登录态 userId / 未登录设备 ID），频控维度；为空说明按 IP 频控',
+  ip             VARCHAR(45)              DEFAULT NULL COMMENT '客户端 IP（XFF 首段 / RemoteAddr），统计与反作弊维度',
+  os             VARCHAR(20)              DEFAULT NULL COMMENT '操作系统（android/ios/...），调用方传，未传 NULL',
+  ua             VARCHAR(256)             DEFAULT NULL COMMENT 'User-Agent，取自 HTTP header',
   region         VARCHAR(16)     NOT NULL COMMENT '地域编码',
   age            TINYINT         NOT NULL COMMENT '年龄',
   gender         TINYINT         NOT NULL COMMENT '1男 2女 0未知',
@@ -106,6 +109,7 @@ CREATE TABLE bid_log (
   match_cnt      INT             NOT NULL COMMENT '定向过滤后数量（频控前），目标 10~30',
   freq_filtered_cnt INT          NOT NULL DEFAULT 0 COMMENT '本轮被频控剔除的候选数，>0 说明频控生效',
   has_ad         TINYINT         NOT NULL COMMENT '1有广告 0空广告',
+  is_fallback    TINYINT         NOT NULL DEFAULT 0 COMMENT '1=兜底广告（依赖故障/超时/预算耗尽的保底），0=真实竞价胜出；兜底率统计依据',
   win_bid        DECIMAL(10,4)            DEFAULT NULL COMMENT '胜出出价',
   pay_price      DECIMAL(10,4)            DEFAULT NULL COMMENT '实际扣费，M1 一价、M4 起二价',
   cost_ms        INT             NOT NULL COMMENT '竞价总耗时',
@@ -178,3 +182,27 @@ CREATE TABLE ad_freq (
   cnt    INT    NOT NULL DEFAULT 0 COMMENT '曝光频次',
   PRIMARY KEY (ad_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='M6 广告曝光频次（反作弊用）';
+
+-- ---------------------------------------------------------------------
+-- 8. ad_event · 曝光/点击回传事件（漏斗闭环：竞价→曝光→点击，CTR 依据）
+--    回传接口 POST /track/imp、/track/click 写入，按 event_id 幂等（INSERT IGNORE）：
+--      imp:{requestId} / click:{requestId} —— 一次竞价最多各计一次，天然防刷
+--    与 bid_log 以 request_id 关联，形成「出价→结算→曝光→点击」完整漏斗
+-- ---------------------------------------------------------------------
+DROP TABLE IF EXISTS ad_event;
+CREATE TABLE ad_event (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+  event_id   VARCHAR(72)     NOT NULL COMMENT '事件幂等键：imp:{requestId} / click:{requestId}',
+  event_type TINYINT         NOT NULL COMMENT '1=曝光 imp 2=点击 click',
+  request_id CHAR(32)        NOT NULL COMMENT '关联 bid_log.request_id',
+  ad_id      BIGINT UNSIGNED NOT NULL COMMENT '广告 ID',
+  user_id    VARCHAR(64)              DEFAULT NULL COMMENT '用户标识，与 bid_log 同口径',
+  ip         VARCHAR(45)              DEFAULT NULL COMMENT '客户端 IP，反作弊维度（单 IP 点击频次）',
+  os         VARCHAR(20)              DEFAULT NULL COMMENT '操作系统',
+  ua         VARCHAR(256)             DEFAULT NULL COMMENT 'User-Agent',
+  pay_price  DECIMAL(10,4)            DEFAULT NULL COMMENT '曝光时的二价结算价（回传时从竞价结果带出）',
+  created_at DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '回传时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_event (event_id),
+  KEY idx_ad_type_time (ad_id, event_type, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='广告事件回传（曝光/点击），CTR 与漏斗统计依据';

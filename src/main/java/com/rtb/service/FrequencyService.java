@@ -4,13 +4,13 @@ import com.rtb.entity.Ad;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 频次控制（Frequency Capping）—— 解决「同一用户反复刷到同一广告」。
@@ -36,6 +36,19 @@ public class FrequencyService {
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final StringRedisTemplate redis;
+
+    /**
+     * 中标计数 Lua：INCR + 首次 EXPIRE 在<b>一段脚本内原子完成</b>。
+     *
+     * <p>为什么不用「INCR → 判断 ==1 → EXPIRE」三步 Java 写法：两步之间进程若挂掉，
+     * key 已创建但永远没有 TTL（Redis 是 noeviction 持久化），这条频控计数会
+     * <b>永不过期、永久压制该用户对该广告的曝光</b>。Lua 在 Redis 单线程内执行，
+     * 「计数=1」与「设 TTL」不可能被拆开，天然消除这个中间态。
+     */
+    private static final RedisScript<Long> WIN_SCRIPT = RedisScript.of(
+            "local v = redis.call('INCR', KEYS[1]) "
+                    + "if v == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end "
+                    + "return v", Long.class);
 
     /** 总开关：false 时整条链路跳过，行为与改造前完全一致（压测 A/B 对照用） */
     @Value("${rtb.freq.enabled:true}")
@@ -131,11 +144,8 @@ public class FrequencyService {
         }
         try {
             String k = key(ident, adId);
-            Long v = redis.opsForValue().increment(k);
-            // 只在首次创建时补 TTL，避免每条请求都多发一次 EXPIRE
-            if (v != null && v == 1L) {
-                redis.expire(k, ttlSeconds, TimeUnit.SECONDS);
-            }
+            // 原子执行：INCR 与首次 EXPIRE 不可分割（见 WIN_SCRIPT 注释）
+            redis.execute(WIN_SCRIPT, List.of(k), String.valueOf(ttlSeconds));
         } catch (Exception e) {
             log.warn("频控计数失败（忽略） ident={} adId={}: {}",
                     ident, adId, e.getClass().getSimpleName());

@@ -57,6 +57,15 @@ public class BidRequest {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private String clientIp;
 
+    /** 操作系统（android/ios/...），统计维度，调用方可选传 */
+    private String os;
+
+    /**
+     * User-Agent，由 Controller 从 HTTP header 填充，不接受调用方直传。
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String ua;
+
     /**
      * 竞价结果详情，演示时展示给用户看。
      * M9 才会被前端真正用起来，M1 先在接口返回里带着，便于冒烟时肉眼核对。
