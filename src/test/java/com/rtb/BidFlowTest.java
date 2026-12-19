@@ -60,6 +60,7 @@ class BidFlowTest {
     void cleanRedisBudgetKeys() {
         String d = LocalDate.now().format(FMT);
         redis.delete(List.of(
+                "budget:v2:900001:" + d, "budget:v2:900002:" + d,
                 "budget:900001:" + d, "spent:900001:" + d,
                 "budget:900002:" + d, "spent:900002:" + d));
     }

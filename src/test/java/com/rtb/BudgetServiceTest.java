@@ -19,6 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * BudgetService 预算扣减单元测试。
@@ -52,6 +53,7 @@ class BudgetServiceTest {
         jdbcTemplate.update("UPDATE ad SET status = 1 WHERE id IN (900010, 900011)");
         String d = LocalDate.now().format(FMT);
         redis.delete(List.of(
+                "budget:v2:900010:" + d, "budget:v2:900011:" + d,
                 "budget:900010:" + d, "spent:900010:" + d,
                 "budget:900011:" + d, "spent:900011:" + d));
     }
@@ -60,6 +62,7 @@ class BudgetServiceTest {
     void cleanRedis() {
         String d = LocalDate.now().format(FMT);
         redis.delete(List.of(
+                "budget:v2:900010:" + d, "budget:v2:900011:" + d,
                 "budget:900010:" + d, "spent:900010:" + d,
                 "budget:900011:" + d, "spent:900011:" + d));
     }
@@ -80,5 +83,46 @@ class BudgetServiceTest {
 
         assertEquals(0, new BigDecimal("0.01").compareTo(
                 budgetService.getBalance(900011L, new BigDecimal("0.01"))));
+    }
+
+    private String bucket() {
+        return "budget:v2:900010:" + LocalDate.now().format(FMT);
+    }
+
+    @Test
+    void subCentChargesConserveBudget() {
+        for (int i = 0; i < 100; i++) {
+            assertTrue(budgetService.deduct(900010L, BigDecimal.ONE, new BigDecimal("0.0099")));
+        }
+        assertEquals(new BigDecimal("0.0100"), budgetService.getBalance(900010L, BigDecimal.ONE));
+        assertEquals("9900", redis.opsForHash().get(bucket(), "spent"));
+        assertFalse(budgetService.deduct(900010L, BigDecimal.ONE, new BigDecimal("0.0101")));
+        assertTrue(budgetService.deduct(900010L, BigDecimal.ONE, new BigDecimal("0.0100")));
+        assertEquals("10000", redis.opsForHash().get(bucket(), "spent"));
+        assertTrue(budgetService.isExhausted(900010L, BigDecimal.ONE));
+    }
+
+    @Test
+    void migratesLegacyCentsOnceWithoutResettingBalance() {
+        String suffix = "900010:" + LocalDate.now().format(FMT);
+        redis.opsForValue().set("budget:" + suffix, "25");
+        redis.opsForValue().set("spent:" + suffix, "75");
+        assertTrue(budgetService.deduct(900010L, BigDecimal.ONE, new BigDecimal("0.0199")));
+        assertEquals(new BigDecimal("0.2301"), budgetService.getBalance(900010L, BigDecimal.ONE));
+        assertEquals("7699", redis.opsForHash().get(bucket(), "spent"));
+        assertTrue(redis.getExpire(bucket()) > 0);
+    }
+
+    @Test
+    void smallestChargeAndLargestDailyBudgetAreExact() {
+        BigDecimal max = new BigDecimal("9999999999.99");
+        assertTrue(budgetService.deduct(900010L, max, new BigDecimal("0.0001")));
+        assertEquals(new BigDecimal("9999999999.9899"), budgetService.getBalance(900010L, max));
+        assertThrows(ArithmeticException.class, () ->
+                budgetService.deduct(900010L, max, new BigDecimal("0.00001")));
+        assertThrows(IllegalArgumentException.class, () ->
+                budgetService.deduct(900010L, max, BigDecimal.ZERO));
+        assertThrows(IllegalArgumentException.class, () ->
+                budgetService.deduct(900010L, max, BigDecimal.ONE.negate()));
     }
 }

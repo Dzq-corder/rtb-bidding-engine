@@ -111,3 +111,12 @@ curl -X POST http://127.0.0.1:8080/bid -H "Content-Type: application/json" \
 本项目采用 **MIT License**。详见仓库根目录的 [LICENSE](LICENSE) 文件。
 
 Copyright (c) 2026 Dzq-corder。
+
+### 预算精度升级
+
+扣款与出价均保留 4 位小数。Redis 使用 `budget:v2:{adId}:{yyyyMMdd}` Hash，
+`balance` 和 `spent` 为万分之一元整数。首次访问在 Lua 内将同日旧余额与消耗从分换算，
+不再批量预写旧键。旧键保留至清理任务回收；历史截断损失无法通过换算还原。
+
+升级时先停止所有旧写入者，再统一启动新版，禁止新旧版本混写。若当日已产生新版扣款，
+不要直接回滚到读旧键的版本；须先停写对账，或在次日切换且确认新日尚无新版扣款。
