@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * BudgetService 预算扣减单元测试。
  *
  * <p>直接验证 M3 Lua 原子扣减的两种结果：
- * ① 预算充足 -> 返回 true 且余额按分精确扣减；
- * ② 余额不足 -> 返回 false 且回写 MySQL status=3（检索阶段即被排除）。
+ * ① 预算充足 -> 返回 true 且余额精确扣减；
+ * ② 余额不足 -> 返回 false 且余额不变（异步状态回写由 BidFlowTest 验证）。
  *
  * <p>真连 Kafka：上下文含 Kafka 生产者/消费者与 {@code KafkaAdmin}（建 topic），
  * 故需 Kafka broker 可用（本地 docker-compose / CI services）。
@@ -74,12 +74,11 @@ class BudgetServiceTest {
     }
 
     @Test
-    void deduct_failsAndMarksExhaustedWhenBudgetInsufficient() {
+    void deduct_leavesBalanceUnchangedWhenInsufficient() {
         boolean ok = budgetService.deduct(900011L, new BigDecimal("0.01"), new BigDecimal("5.00"));
         assertFalse(ok, "余额不足应扣减失败");
 
-        Integer status = jdbcTemplate.queryForObject(
-                "SELECT status FROM ad WHERE id = 900011", Integer.class);
-        assertEquals(3, status, "余额不足应回写 status=3");
+        assertEquals(0, new BigDecimal("0.01").compareTo(
+                budgetService.getBalance(900011L, new BigDecimal("0.01"))));
     }
 }
