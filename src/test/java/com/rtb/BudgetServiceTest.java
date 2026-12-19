@@ -15,6 +15,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Collections;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -124,5 +127,23 @@ class BudgetServiceTest {
                 budgetService.deduct(900010L, max, BigDecimal.ZERO));
         assertThrows(IllegalArgumentException.class, () ->
                 budgetService.deduct(900010L, max, BigDecimal.ONE.negate()));
+    }
+
+    @Test
+    void concurrentFractionalDebitsCannotOverspend() throws Exception {
+        var workers = Executors.newFixedThreadPool(8);
+        try {
+            Callable<Boolean> debit = () -> budgetService.deduct(
+                    900010L, BigDecimal.ONE, new BigDecimal("0.0199"));
+            int accepted = 0;
+            for (var result : workers.invokeAll(Collections.nCopies(100, debit))) {
+                if (result.get()) accepted++;
+            }
+            assertEquals(50, accepted);
+            assertEquals("9950", redis.opsForHash().get(bucket(), "spent"));
+            assertEquals(new BigDecimal("0.0050"), budgetService.getBalance(900010L, BigDecimal.ONE));
+        } finally {
+            workers.shutdownNow();
+        }
     }
 }
