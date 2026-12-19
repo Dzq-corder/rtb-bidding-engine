@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.jdbc.Sql;
 
 import com.rtb.service.BudgetService;
@@ -145,5 +146,14 @@ class BudgetServiceTest {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    void refusesToReissueDailyBudgetWhenOnlyLegacySpendSurvives() {
+        String suffix = "900010:" + LocalDate.now().format(FMT);
+        redis.opsForValue().set("spent:" + suffix, "75");
+        assertThrows(DataAccessException.class, () ->
+                budgetService.deduct(900010L, BigDecimal.ONE, new BigDecimal("0.1")));
+        assertFalse(Boolean.TRUE.equals(redis.hasKey(bucket())));
     }
 }

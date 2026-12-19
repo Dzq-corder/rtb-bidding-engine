@@ -106,12 +106,6 @@ curl -X POST http://127.0.0.1:8080/bid -H "Content-Type: application/json" \
 
 ---
 
-## 五、License
-
-本项目采用 **MIT License**。详见仓库根目录的 [LICENSE](LICENSE) 文件。
-
-Copyright (c) 2026 Dzq-corder。
-
 ### 预算精度升级
 
 扣款与出价均保留 4 位小数。Redis 使用 `budget:v2:{adId}:{yyyyMMdd}` Hash，
@@ -120,3 +114,9 @@ Copyright (c) 2026 Dzq-corder。
 
 升级时先停止所有旧写入者，再统一启动新版，禁止新旧版本混写。若当日已产生新版扣款，
 不要直接回滚到读旧键的版本；须先停写对账，或在次日切换且确认新日尚无新版扣款。
+
+## 五、License
+
+本项目采用 **MIT License**。详见仓库根目录的 [LICENSE](LICENSE) 文件。
+
+Copyright (c) 2026 Dzq-corder。
