@@ -79,6 +79,15 @@ docker exec -i rtb2-mysql mysql -uroot rtb < sql/seed-demo.sql
 - `all-schema.sql`：一次性建好全部 7 张表（含 `idx_dim_lookup` 关键索引），幂等可重跑。
 - `seed-demo.sql`：灌入 200 条广告 + 800 条定向条件，定向组合全覆盖，保证演示不会空广告。
 
+### 每日预算恢复
+
+新库使用 `sql/all-schema.sql`。已有数据库请先停止旧实例，备份后在 rtb 库执行一次
+`mysql -u root rtb < sql/migrate-exhausted-on.sql`，再启动新版。旧库无法追溯实际耗尽日，
+迁移用最后修改日估算。所有实例的 JVM 应使用相同业务时区。
+
+启动时及每轮结束 60 秒后分批恢复过去日期的已耗尽广告，停机错过午夜也可补跑。
+当日耗尽和人工暂停的广告不恢复。任务不删除或重置 Redis；新日余额由日期桶初始化。
+
 ### 3. 启动应用
 ```bash
 mvn spring-boot:run

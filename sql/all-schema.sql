@@ -52,9 +52,11 @@ CREATE TABLE ad (
   bid           DECIMAL(10,4)   NOT NULL COMMENT '单次展示出价（元）',
   daily_budget  DECIMAL(12,2)   NOT NULL COMMENT '日预算，离散档位',
   status        TINYINT         NOT NULL DEFAULT 1 COMMENT '1在投 2暂停 3已耗尽',
+  exhausted_on  DATE NULL COMMENT '预算耗尽所属业务日',
   created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updated_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
   PRIMARY KEY (id),
+  KEY idx_ad_exhausted (status, exhausted_on),
   KEY idx_adv (advertiser_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='在投广告';
 

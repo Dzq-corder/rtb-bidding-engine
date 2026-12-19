@@ -6,6 +6,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -50,9 +51,11 @@ public class ExhaustedBuffer implements InitializingBean, DisposableBean {
     /** 或最多等这么久（毫秒）也触发一次，保证低流量时单条也能在 50ms 内落库 */
     private static final long FLUSH_MS = 50;
 
+    private record Mark(Long adId, LocalDate day) {}
+
     private final AdMapper adMapper;
 
-    private final ArrayBlockingQueue<Long> queue = new ArrayBlockingQueue<>(QUEUE_CAP);
+    private final ArrayBlockingQueue<Mark> queue = new ArrayBlockingQueue<>(QUEUE_CAP);
     private final Thread flusher;
 
     /** 停止信号：destroy() 置 false，让后台线程自行退出 */
@@ -91,8 +94,8 @@ public class ExhaustedBuffer implements InitializingBean, DisposableBean {
      * Redis 超时/连接异常（基础设施故障）时<b>绝不能</b>投递——否则 Redis 抖动一次
      * 就会把大批正常广告永久标成耗尽。
      */
-    public void enqueue(Long adId) {
-        if (!queue.offer(adId)) {
+    public void enqueue(Long adId, LocalDate day) {
+        if (!queue.offer(new Mark(adId, day))) {
             long d = dropped.incrementAndGet();
             if (d % 1000 == 1) {
                 log.warn("ad.status 回写队列已满(容量{})，丢弃 id={}，累计 dropped={}", QUEUE_CAP, adId, d);
@@ -117,11 +120,11 @@ public class ExhaustedBuffer implements InitializingBean, DisposableBean {
     private void loop() {
         // 用 LinkedHashSet 作批次容器：同一批内重复的 adId 自动去重（多请求可能命中同一广告），
         // 避免 IN 列表里出现重复 id 浪费 SQL 长度，同时保持插入顺序便于排查
-        Set<Long> batch = new LinkedHashSet<>(BATCH_SIZE);
+        Set<Mark> batch = new LinkedHashSet<>(BATCH_SIZE);
         while (running) {
             try {
                 // 1) 空闲等待第一条：最多 FLUSH_MS 没数据就继续等（空闲心跳）
-                Long first = queue.poll(FLUSH_MS, TimeUnit.MILLISECONDS);
+                Mark first = queue.poll(FLUSH_MS, TimeUnit.MILLISECONDS);
                 if (first == null) {
                     if (!batch.isEmpty()) {          // 防御性：刷掉残留（正常不会进这里）
                         flush(batch);
@@ -146,7 +149,7 @@ public class ExhaustedBuffer implements InitializingBean, DisposableBean {
                 while (batch.size() < BATCH_SIZE) {
                     long remain = deadline - System.nanoTime();
                     if (remain <= 0) break;
-                    Long next = queue.poll(remain, TimeUnit.NANOSECONDS);
+                    Mark next = queue.poll(remain, TimeUnit.NANOSECONDS);
                     if (next == null) break;
                     batch.add(next);
                 }
@@ -172,21 +175,25 @@ public class ExhaustedBuffer implements InitializingBean, DisposableBean {
 
     /** 从队列取出至多 max 条并批量落库 */
     private void drainUpTo(int max) {
-        List<Long> tmp = new ArrayList<>(max);
+        List<Mark> tmp = new ArrayList<>(max);
         queue.drainTo(tmp, max);
         if (!tmp.isEmpty()) {
-            Set<Long> batch = new LinkedHashSet<>(tmp);
+            Set<Mark> batch = new LinkedHashSet<>(tmp);
             flush(batch);
         }
     }
 
-    private void flush(Set<Long> batch) {
+    private void flush(Set<Mark> batch) {
         int n = batch.size();
         if (n == 0) {
             return;
         }
         try {
-            int rows = adMapper.markExhaustedBatch(new ArrayList<>(batch));
+            // 过午夜才刷出的旧批次直接丢弃，不能把昨天的耗尽记在今天。
+            LocalDate today = LocalDate.now();
+            List<Long> ids = batch.stream().filter(m -> today.equals(m.day())).map(Mark::adId).toList();
+            if (ids.isEmpty()) return;
+            int rows = adMapper.markExhaustedBatch(ids, today);
             flushed.addAndGet(rows);
         } catch (Exception e) {
             // 回写失败：丢弃本批（可丢数据），记录但不影响主链路，也不重试
