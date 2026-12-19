@@ -16,6 +16,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -194,6 +195,7 @@ public class BidService {
         long bStart = System.nanoTime();
         // M7 修正：余额不足需回写 MySQL 状态的广告先收集，计费相位结束后再统一落库，
         // 彻底脱离 Redis 超时包裹、Redis 熔断与 billCostMs（Redis 计费耗时）计时。
+        LocalDate billingDay = LocalDate.now();
         List<Long> exhaustedToMark = new ArrayList<>();
         for (int i = 0; i < matched.size(); i++) {
             // 整体超时预算耗尽 → 放弃后续计费，兜底收尾
@@ -247,7 +249,7 @@ public class BidService {
         // 回写仍会在后台完成。已完全脱离 Redis 超时包裹、Redis 熔断器与 billCostMs 计时；
         // 数据可丢（丢了下一次请求再判一次余额不足即自愈），队列满时直接丢弃。
         for (Long id : exhaustedToMark) {
-            exhaustedBuffer.enqueue(id);
+            exhaustedBuffer.enqueue(id, billingDay);
         }
 
         // Redis 熔断 OPEN / 预算全部不足 / 整体超时 → 兜底广告保底

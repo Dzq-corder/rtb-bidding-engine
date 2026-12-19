@@ -11,6 +11,8 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -81,10 +83,10 @@ class BidFlowTest {
                 .andExpect(jsonPath("$.data.priceMode").value(1))
                 .andExpect(jsonPath("$.data.candidateCnt").value(2));
 
-        // 同步链路：余额不足的高出价广告（900001）应在扣减失败后回写 status=3
-        Integer status = jdbcTemplate.queryForObject(
-                "SELECT status FROM ad WHERE id = 900001", Integer.class);
-        assertEquals(3, status, "预算耗尽应回写 status=3");
+        // 等待 ExhaustedBuffer 批量回写，避免与后台线程竞争。
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertEquals(3, jdbcTemplate.queryForObject(
+                        "SELECT status FROM ad WHERE id = 900001", Integer.class)));
 
         // 异步旁路：三个消费组各自消费同一条 bid_event（真投真消费）
         awaitRowsByAdId("billing_event", "billing-recon");
