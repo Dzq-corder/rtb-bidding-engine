@@ -139,10 +139,7 @@ public class AdAdminService {
      * <p><b>3(已耗尽) 不接受外部指定</b>——它是 BudgetService 在预算扣减失败时写入的系统状态。
      *
      * <p><b>一个必须知道的坑</b>：把 3 改回 1 <b>并不能真正恢复投放</b>。
-     * 因为预算耗尽的根因在 Redis 里——{@code spent:{adId}:{yyyyMMdd}} 的计数仍是满的，
-     * 下一次竞价扣减还是失败，广告会被立刻重新标记为 3。
-     * 真正的恢复要先重置预算（清掉当日 spent 计数），那是预算管理接口的职责，
-     * 不在这个接口里悄悄做，避免调用方以为「改个状态就恢复了」。
+     * 投放状态与 Redis 当日余额独立，改状态不会补充预算。
      */
     @Transactional
     public void changeStatus(Long id, Integer status) {
