@@ -12,6 +12,12 @@ spring:
   application:
     name: rtb-engine
 
+  # 静态资源不缓存：改完 html 刷新即生效，避免浏览器缓存旧页面（演示环境）
+  web:
+    resources:
+      cache:
+        cache-period: 0
+
   datasource:
     # 本地演示环境不设密码，对应 docker-compose.yml 的 MYSQL_ALLOW_EMPTY_PASSWORD
     #

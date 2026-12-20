@@ -40,8 +40,15 @@
       JOIN ad_target t3 ON t3.ad_id = a.id AND t3.dim_type = 3 AND t3.dim_value = #{gender}
     </if>
     WHERE a.status = 1
-    <if test="categoryCode != null">
-      AND a.category_code = #{categoryCode}
+    <!-- 兴趣维度（dim_type=4）：命中任意一个即入选。用 EXISTS 而非 JOIN，
+         避免同一广告命中多个兴趣时产生重复行；idx_dim_lookup(dim_type,dim_value,ad_id) 覆盖此查询。 -->
+    <if test="interests != null and interests.size() > 0">
+      AND EXISTS (
+        SELECT 1 FROM ad_target t4
+        WHERE t4.ad_id = a.id AND t4.dim_type = 4
+        AND t4.dim_value IN
+        <foreach collection="interests" item="it" open="(" separator="," close=")">#{it}</foreach>
+      )
     </if>
     ORDER BY a.bid DESC
   </select>
@@ -111,6 +118,14 @@
            bid, daily_budget, status, created_at, updated_at
     FROM ad
     WHERE id = #{id}
+  </select>
+
+  <!-- 登录下拉框：从 ad 表 group by 出实际存在的广告主，顺带带出各自的广告数 -->
+  <select id="listAdvertisers" resultType="java.util.LinkedHashMap">
+    SELECT advertiser_id AS advertiserId, COUNT(*) AS adCnt
+    FROM ad
+    GROUP BY advertiser_id
+    ORDER BY advertiser_id
   </select>
 
   <select id="countBy" resultType="long">

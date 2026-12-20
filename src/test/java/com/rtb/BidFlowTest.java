@@ -72,7 +72,7 @@ class BidFlowTest {
         mockMvc.perform(post("/bid")
                         .contentType("application/json")
                         .content("{\"region\":\"440318\",\"ageBucket\":\"25-30\",\"age\":28,"
-                                + "\"gender\":0,\"slotCode\":\"test-slot\",\"categoryCode\":\"industrial\"}"))
+                                + "\"gender\":0,\"slotCode\":\"test-slot\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.hasAd").value(true))

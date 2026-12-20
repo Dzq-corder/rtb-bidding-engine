@@ -30,6 +30,10 @@ public interface AdMapper {
      * <p>三个定向维度（地域 / 年龄段 / 性别）取交集，再叠加类目与在投状态。
      * 任一维度传 null 表示该维度不参与过滤，对应的 JOIN 会被拼掉。
      *
+     * <p>{@code interests} 是兴趣维度（dim_type=4）：传多个中文兴趣标签时，
+     * 命中<b>任意一个</b>即入选（OR 语义，用 IN），因为一个用户/广告都有多个兴趣，
+     * 求交会把候选压到 0。传 null 或空集合则不过滤。
+     *
      * <p>这里的 JOIN 是朴素的多表连接。M2 会把整个求交过程挪到内存
      * BitSet 上做，从「DB 全表扫 + JOIN」变成「位运算求交」，
      * 届时 candidateCost 的 A→B 对比就来自这一处。
@@ -37,7 +41,7 @@ public interface AdMapper {
     List<Ad> findCandidates(@Param("region") String region,
                             @Param("ageBucket") String ageBucket,
                             @Param("gender") String gender,
-                            @Param("categoryCode") String categoryCode);
+                            @Param("interests") List<String> interests);
 
     /**
      * 在投广告总数，M1 用于填充率与候选集规模的基线统计。
@@ -114,6 +118,14 @@ public interface AdMapper {
 
     /** 按主键查广告，不存在返回 null */
     Ad selectById(@Param("id") Long id);
+
+    /**
+     * 登录下拉框用：列出所有存在广告的广告主及其广告数。
+     *
+     * <p>不建 advertiser 表——体验场景下账号就是一个过滤用的 ID，
+     * 直接从 ad 表 group by 出来即可，无账号属性需要落库。
+     */
+    List<Map<String, Object>> listAdvertisers();
 
     /** 列表总数，筛选条件与 selectPage 完全一致，保证 total 与当页数据同源 */
     long countBy(@Param("q") AdQuery q);

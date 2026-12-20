@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTB 演示指引</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f3f4f6; color: #1f2937; line-height: 1.7;
+    height: 100vh; overflow-y: auto; padding: 28px 32px 60px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  header {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff;
+    border-radius: 16px; padding: 26px 30px; margin-bottom: 22px;
+  }
+  header h1 { font-size: 24px; font-weight: 600; margin-bottom: 6px; }
+  header p { font-size: 14px; color: #dbeafe; }
+  header .tags { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  header .tags span {
+    font-size: 12px; background: rgba(255,255,255,.16); color: #eff6ff;
+    padding: 3px 11px; border-radius: 999px;
+  }
+  .card {
+    background: #fff; border-radius: 14px; padding: 20px 24px; margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .card h2 {
+    font-size: 17px; font-weight: 600; color: #0f172a; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card h2 .n {
+    width: 26px; height: 26px; flex: 0 0 auto; border-radius: 8px;
+    background: #2563eb; color: #fff; font-size: 13px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .card .lead { color: #64748b; font-size: 13px; margin: 6px 0 14px; }
+  .step { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid #f1f5f9; }
+  .step:first-of-type { border-top: none; }
+  .step .k {
+    flex: 0 0 auto; font-size: 12px; color: #2563eb; font-weight: 600;
+    background: #eff6ff; padding: 2px 9px; border-radius: 6px; height: fit-content;
+  }
+  .step .v { font-size: 14px; color: #334155; }
+  .step .v b { color: #0f172a; }
+  .go {
+    display: inline-block; margin-top: 12px; font-size: 13px; color: #fff;
+    background: #2563eb; padding: 7px 16px; border-radius: 8px; cursor: pointer;
+    border: none;
+  }
+  .go:hover { background: #1d4ed8; }
+  .go.ghost { background: #e2e8f0; color: #334155; }
+  .go.ghost:hover { background: #cbd5e1; }
+  code {
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px;
+    background: #f1f5f9; color: #b91c1c; padding: 1px 6px; border-radius: 5px;
+  }
+  .tip {
+    background: #fffbeb; border-left: 3px solid #f59e0b; color: #92400e;
+    font-size: 13px; padding: 10px 14px; border-radius: 0 8px 8px 0; margin-top: 12px;
+  }
+  .tip.blue { background: #eff6ff; border-left-color: #3b82f6; color: #1e3a8a; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
+  th { color: #64748b; font-weight: 500; }
+  td code { font-size: 12px; }
+  .foot { text-align: center; color: #94a3b8; font-size: 12px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>RTB 竞价引擎 · 演示指引</h1>
+    <p>一个可交互的实时竞价（Real-Time Bidding）演示系统。跟着下面的步骤，几分钟看懂引擎怎么跑。</p>
+    <div class="tags">
+      <span>竞价 / 二价计费</span><span>定向检索</span><span>频控 + 去重</span>
+      <span>熔断降级</span><span>Kafka 异步</span><span>曝光/点击回传</span>
+    </div>
+  </header>
+
+  <!-- 1 竞价页 -->
+  <div class="card">
+    <h2><span class="n">1</span>竞价页 —— 看广告怎么被选中</h2>
+    <p class="lead">每刷一次，就是一次完整的 <code>/bid</code> 请求：召回候选 → 定向过滤 → 频控去重 → eCPM 排序 → 二价计费。</p>
+    <div class="grid">
+      <div>
+        <div class="step"><span class="k">触发</span><span class="v">点「手动刷新」，或<b>向下滚动鼠标滚轮</b>，或点击空白处 —— 每一下加载一条新广告。</span></div>
+        <div class="step"><span class="k">看什么</span><span class="v">每张卡片的<b>候选集 / 频控剔除 / 出价 / 成交价 / 检索耗时 / 接口耗时</b>，以及顶部实时统计。</span></div>
+        <div class="step"><span class="k">计费</span><span class="v">默认<b>二价</b>（second-price）：按下一名出价成交，不是自己的出价。</span></div>
+      </div>
+      <div>
+        <div class="step"><span class="k">用户画像</span><span class="v">顶部 5 个输入框可<b>手动改</b>：用户ID、地域、年龄、性别、类目。</span></div>
+        <div class="step"><span class="k">刷新词条</span><span class="v">点它<b>随机生成一组标签</b>（只填值，不发请求）；发请求时读输入框当前值。</span></div>
+        <div class="step"><span class="k">兜底</span><span class="v">红色「兜底」标记 = 检索为空或命中频控，系统返回默认广告，<b>绝不空手</b>。</span></div>
+      </div>
+    </div>
+    <div class="tip blue">演示频控 / 去重：<b>固定一个用户ID猛刷几次</b> —— 看同一广告/广告主被频控剔除、最近看过的广告不再重复出现；再点「刷新词条」换个用户，计数重置、广告又回来。这就是「给不同的人看」。</div>
+    <button class="go" data-page="bid">去竞价页 →</button>
+  </div>
+
+  <!-- 2 管理页 -->
+  <div class="card">
+    <h2><span class="n">2</span>管理页 —— 广告主自助投放</h2>
+    <p class="lead">模拟广告商登录后，可查看、投放、编辑、暂停、删除自己的广告，并配置定向条件。</p>
+    <div class="step"><span class="k">登录</span><span class="v">输入<b>广告商 ID</b>即可，<b>无需密码</b>——谁都能登，登录后只看自己账号的广告。种子数据里广告主 ID 是 <code>1 ~ 20000</code>（共 2 万个），填这范围内的数字即可（如 <code>1</code>、<code>10</code>、<code>500</code>），超出范围会提示无效。</span></div>
+    <div class="step"><span class="k">列表</span><span class="v">按「全部 / 在投 / 暂停 / 已耗尽」切换，<b>只能看到并操作自己名下</b>的广告。</span></div>
+    <div class="step"><span class="k">投放</span><span class="v">点「+ 投放新广告」，填标题、出价、日预算，至少加一条<b>定向条件</b>（地域/年龄段/性别/兴趣）。</span></div>
+    <div class="step"><span class="k">联动</span><span class="v">在这里<b>投放/暂停</b>广告后，切回竞价页刷新，能立刻看到候选结果变化 —— 这就是管理端与竞价链路的实时联动。</span></div>
+    <div class="tip">类目提示：种子数据的广告类目是 <code>news/game/edu/finance/ecom/travel/auto/health</code>。竞价页类目下拉若选到不存在的类目会命中 0 条走兜底；想看正常竞价，类目选「不限」或用管理端投一条对应类目的广告。</div>
+    <button class="go" data-page="admin">去管理页 →</button>
+  </div>
+
+  <!-- 3 数据闭环 -->
+  <div class="card">
+    <h2><span class="n">3</span>数据闭环 —— 曝光 / 点击 / CTR</h2>
+    <p class="lead">竞价只是开始，广告的效果靠回传数据衡量。系统提供曝光、点击回传和 CTR 统计接口。</p>
+    <table>
+      <thead><tr><th>接口</th><th>作用</th><th>特点</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /track/imp</code></td><td>曝光回传</td><td>按 requestId 幂等，重复上报只记一次</td></tr>
+        <tr><td><code>POST /track/click</code></td><td>点击回传</td><td>同上，幂等去重</td></tr>
+        <tr><td><code>GET /stats/ctr</code></td><td>查看点击率统计</td><td>按广告聚合曝光/点击/CTR</td></tr>
+      </tbody>
+    </table>
+    <div class="tip blue">幂等是怎么做的：曝光/click 用 <code>imp:{requestId}</code> / <code>click:{requestId}</code> 作键，<code>INSERT IGNORE</code>，重复上报返回 0 直接跳过，不会重复计数。</div>
+  </div>
+
+  <!-- 4 Kafka 异步 -->
+  <div class="card">
+    <h2><span class="n">4</span>Kafka 异步 —— 削峰与可靠消费</h2>
+    <p class="lead">每次竞价发一条 <code>bid_event</code>，三个消费组各自消费同一份数据；失败消息进死信队列（DLT）兜底。</p>
+    <table>
+      <thead><tr><th>接口</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET /admin/kafka/lag?group=billing-recon</code></td><td>查看某消费组的积压（lag）</td></tr>
+        <tr><td><code>POST /admin/consumer/pause</code> · <code>resume</code></td><td>暂停 / 恢复消费</td></tr>
+        <tr><td><code>POST /admin/dlt/replay</code></td><td>死信消息重放（需先修数据源或代码）</td></tr>
+      </tbody>
+    </table>
+    <div class="step"><span class="k">三个组</span><span class="v"><code>billing-recon</code>（计费对账）、<code>hourly-preagg</code>（小时预聚合）、<code>freq-antifraud</code>（频次/反作弊）—— 一写多读，各自维护 offset。</span></div>
+    <div class="step"><span class="k">不丢不重</span><span class="v">消费端用 <code>processed_event(event_id, grp)</code> 去重表 + 业务写<b>同事务</b>，保证至少一次投递下不重复记账。</span></div>
+    <div class="tip">体验建议：多刷几次竞价页，再查 <code>/admin/kafka/lag</code>，能看到消费组在持续消化消息；想验证失败兜底，可在 DLT 里观察死信消息（命令行或可视化工具）。</div>
+  </div>
+
+  <div class="foot">RTB Bidding Engine · Spring Boot 3.2.5 · JDK 17 · MySQL + Redis + Kafka</div>
+</div>
+
+<script>
+  document.querySelectorAll('.go').forEach(btn => {
+    btn.addEventListener('click', () => {
+      // 通知外层框架页切换 tab（同源 iframe）
+      try { window.parent.postMessage({ type: 'rtb-nav', page: btn.dataset.page }, '*'); } catch (e) {}
+    });
+  });
+</script>
+</body>
+</html>

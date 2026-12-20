@@ -25,6 +25,7 @@ import java.util.Map;
  * <table border="1">
  *   <caption>接口一览</caption>
  *   <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+ *   <tr><td>GET</td><td>/admin/ad/advertisers</td><td>登录下拉账号列表（ad 表 group by）</td></tr>
  *   <tr><td>POST</td><td>/admin/ad</td><td>新建（ad 与定向同事务）</td></tr>
  *   <tr><td>GET</td><td>/admin/ad/{id}</td><td>详情（含定向）</td></tr>
  *   <tr><td>GET</td><td>/admin/ad</td><td>列表（按广告主 / 状态筛选 + 分页）</td></tr>
@@ -51,6 +52,17 @@ public class AdAdminController {
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody AdUpsertRequest req) {
         Long id = adAdminService.create(req);
         return ApiResponse.ok(Map.of("id", id));
+    }
+
+    /**
+     * 登录下拉框的账号列表：从 ad 表 group by 出实际存在的广告主。
+     *
+     * <p>体验环境不建独立广告商表、不做鉴权——账号就是一个过滤用的 ID，
+     * 谁都能选、密码不需要，登录后按 advertiserId 过滤只看自己的广告。
+     */
+    @GetMapping("/advertisers")
+    public ApiResponse<?> advertisers() {
+        return ApiResponse.ok(adAdminService.listAdvertisers());
     }
 
     /** 广告详情，返回 { ad: {...}, targets: [{dimType, dimValue}] } */

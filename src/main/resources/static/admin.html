@@ -6,7 +6,19 @@
 <title>RTB 广告管理端</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; font-size: 13px; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; font-size: 13px; padding-left: 180px; }
+  /* 左侧导航栏：与框架页 index.html 风格一致，独立打开时也能切换页面 */
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 180px; background: #0f172a; border-right: 1px solid #1e293b; z-index: 60; display: flex; flex-direction: column; }
+  .sidebar .brand { padding: 18px 20px; font-size: 15px; font-weight: 500; color: #fff; border-bottom: 1px solid #1e293b; }
+  .sidebar .brand small { display: block; font-size: 11px; color: #64748b; font-weight: 400; margin-top: 4px; }
+  .sidebar nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 9px; color: #94a3b8; text-decoration: none; font-size: 14px; cursor: pointer; transition: background .15s, color .15s; }
+  .sidebar nav a:hover { background: #1e293b; color: #e2e8f0; }
+  .sidebar nav a.on { background: #2563eb; color: #fff; }
+  .sidebar .ico { width: 16px; height: 16px; flex: 0 0 auto; }
+  .sidebar .foot { margin-top: auto; padding: 14px 20px; font-size: 11px; color: #475569; border-top: 1px solid #1e293b; }
+  body.in-frame { padding-left: 0; }
+  body.in-frame .sidebar { display: none; }
   .top { background: #0f172a; color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .top h1 { font-size: 15px; font-weight: 500; }
   .top input, .top select { padding: 6px 8px; border: 1px solid #334155; border-radius: 8px; background: #1e293b; color: #fff; font-size: 13px; }
@@ -48,12 +60,30 @@
 </style>
 </head>
 <body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">RTB 控制台<small>Bidding Engine</small></div>
+    <nav id="sideNav">
+      <a data-page="guide" onclick="goPage('guide')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        演示指引
+      </a>
+      <a data-page="bid" onclick="goPage('bid')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg>
+        竞价页
+      </a>
+      <a data-page="admin" class="on" onclick="goPage('admin')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2" fill="currentColor" stroke="none"/></svg>
+        管理页
+      </a>
+    </nav>
+    <div class="foot">Spring Boot · JDK 17</div>
+  </aside>
+
   <div id="login" class="overlay">
     <div class="card">
       <h2>广告商登录</h2>
-      <p class="sub">输入你的广告商 ID 进入。演示环境：密码任意。</p>
-      <div class="field"><label>广告商 ID</label><input id="l-adv" type="number" placeholder="如 1001"></div>
-      <div class="field"><label>密码</label><input id="l-pwd" type="password" placeholder="demo"></div>
+      <p class="sub">选一个广告商账号进入。体验环境：无需密码，谁能登谁都能看自己的广告。</p>
+      <div class="field"><label>选择广告商账号</label><select id="l-adv"><option value="">加载中…</option></select></div>
       <button class="btn" style="width:100%" onclick="doLogin()">登录</button>
       <div id="l-msg" class="msg"></div>
     </div>
@@ -97,11 +127,34 @@
       <div class="field"><label>广告主（当前登录身份，不可改）</label><div id="f-who" style="padding:7px 9px;background:#f1f5f9;border-radius:8px;color:#475569">—</div></div>
       <div class="field"><label>标题</label><input id="f-title" placeholder="9.9 包邮洗护套装"></div>
       <div class="field"><label>素材URL</label><input id="f-url" placeholder="https://cdn.x/cre.jpg"></div>
-      <div class="field"><label>类目 categoryCode</label><input id="f-cat" placeholder="ecommerce"></div>
+      <div class="field"><label>类目</label>
+        <select id="f-cat">
+          <option value="mobile">数码</option>
+          <option value="computer">办公</option>
+          <option value="beauty">美妆</option>
+          <option value="apparel">服饰</option>
+          <option value="food">食品</option>
+          <option value="home">家居</option>
+          <option value="maternal">母婴</option>
+          <option value="education">教育</option>
+          <option value="finance">财经</option>
+          <option value="insurance">保险</option>
+          <option value="travel">旅游</option>
+          <option value="auto">汽车</option>
+          <option value="game">游戏</option>
+          <option value="medical">医疗</option>
+          <option value="fitness">运动</option>
+          <option value="pet">宠物</option>
+          <option value="realestate">房产</option>
+          <option value="recruit">招聘</option>
+          <option value="industrial">工业</option>
+          <option value="agriculture">农业</option>
+        </select>
+      </div>
       <div class="field"><label>出价（元，单次展示）</label><input id="f-bid" type="number" step="0.0001" placeholder="1.5000"></div>
       <div class="field"><label>日预算（元）</label><input id="f-budget" type="number" step="0.01" placeholder="2000.00"></div>
       <div class="field"><label>状态</label>
-        <select id="f-status"><option value="1">1 在投（启用）</option><option value="2">2 暂停</option></select>
+        <select id="f-status"><option value="1">在投（启用）</option><option value="2">暂停</option></select>
       </div>
       <div class="field">
         <label>定向条件（至少 1 条）</label>
@@ -116,14 +169,44 @@
   </div>
 
 <script>
+// 侧边栏页面跳转：独立打开时跳到框架页 index.html 并定位到目标页
+function goPage(page) {
+  location.href = 'index.html#' + page;
+}
+if (window.self !== window.top) document.body.classList.add('in-frame');
+
 const ST = { 1: '<span class="s1">在投</span>', 2: '<span class="s2">暂停</span>', 3: '<span class="s3">已耗尽</span>' };
+const CAT = { mobile:'数码', computer:'办公', beauty:'美妆', apparel:'服饰', food:'食品', home:'家居', maternal:'母婴', education:'教育', finance:'财经', insurance:'保险', travel:'旅游', auto:'汽车', game:'游戏', medical:'医疗', fitness:'运动', pet:'宠物', realestate:'房产', recruit:'招聘', industrial:'工业', agriculture:'农业' };
+function catName(code) { return CAT[code] || code; }   // 类目编码→中文名，未知编码原样显示
 let curSt = ''; let pageNum = 1; const pageSize = 20; let editingId = null;
 let ME = null; const adMap = {};   // ME=当前登录广告商ID；adMap 缓存 广告ID→广告主ID 用于前端越权拦截
 
 function owns(id) { return ME != null && adMap[id] === ME; }
+
+// 拉取账号列表填充下拉（从 ad 表 group by 出来的真实广告主）
+async function loadAdvertisers() {
+  const sel = document.getElementById('l-adv');
+  try {
+    const d = await api('/admin/ad/advertisers');
+    sel.innerHTML = '';
+    if (!d || !d.length) {
+      sel.innerHTML = '<option value="">（暂无广告主，请先在竞价页/造数脚本投放广告）</option>';
+      return;
+    }
+    d.forEach(a => {
+      const opt = document.createElement('option');
+      opt.value = a.advertiserId;
+      opt.textContent = '广告主 #' + a.advertiserId + '（' + a.adCnt + ' 条广告）';
+      sel.appendChild(opt);
+    });
+  } catch (e) {
+    sel.innerHTML = '<option value="">账号加载失败：' + esc(e.message) + '</option>';
+  }
+}
+
 function doLogin() {
-  const adv = parseInt(document.getElementById('l-adv').value.trim(), 10);
-  if (!adv || adv <= 0) { const m = document.getElementById('l-msg'); m.textContent = '请输入有效的广告商 ID'; m.className = 'msg err'; return; }
+  const adv = parseInt(document.getElementById('l-adv').value, 10);
+  if (!adv || adv <= 0) { const m = document.getElementById('l-msg'); m.textContent = '请先选择一个广告商账号'; m.className = 'msg err'; return; }
   ME = adv;
   try { sessionStorage.setItem('adv', String(ME)); } catch (e) {}
   document.getElementById('who').textContent = '广告商 #' + ME;
@@ -155,7 +238,7 @@ async function loadList() {
     d.list.forEach(ad => {
       adMap[ad.id] = ad.advertiserId;
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${ad.id}</td><td>${esc(ad.title)}</td><td>${ad.advertiserId}</td><td>${esc(ad.categoryCode)}</td>
+      tr.innerHTML = `<td>${ad.id}</td><td>${esc(ad.title)}</td><td>${ad.advertiserId}</td><td>${catName(ad.categoryCode)}</td>
         <td>¥${Number(ad.bid).toFixed(4)}</td><td>¥${Number(ad.dailyBudget).toFixed(2)}</td>
         <td>${ST[ad.status] || ad.status}</td>
         <td>
@@ -176,17 +259,69 @@ document.getElementById('tabs').addEventListener('click', e => {
   e.target.classList.add('on'); curSt = e.target.dataset.st || ''; pageNum = 1; loadList();
 });
 
-function addTarget(dimType = 1, dimValue = '110120') {
+// 各维度可选值：value 是提交给后端的原始值，label 是给用户看的可读文案
+const DIM_OPTIONS = {
+  1: [ // 地域：热门区县（脚本合成码，label 用“城市名 + 码”，至少知道是哪儿）
+    ['110120','北京 110120'], ['110109','北京 110109'], ['110101','北京 110101'],
+    ['310113','上海 310113'], ['310101','上海 310101'],
+    ['440101','广州 440101'], ['440301','深圳 440301'],
+    ['330101','杭州 330101'], ['510101','成都 510101']
+  ],
+  2: [ // 年龄段
+    ['18-24','18-24 岁'], ['25-30','25-30 岁'], ['31-35','31-35 岁'],
+    ['36-40','36-40 岁'], ['41-45','41-45 岁'], ['46-50','46-50 岁'], ['51+','51 岁以上']
+  ],
+  3: [ // 性别
+    ['male','男'], ['female','女'], ['unknown','未知']
+  ],
+  4: [ // 兴趣：中文名即 value
+    ['数码科技','数码科技'], ['手机通讯','手机通讯'], ['电脑办公','电脑办公'], ['摄影摄像','摄影摄像'],
+    ['游戏电竞','游戏电竞'], ['动漫二次元','动漫二次元'], ['影视娱乐','影视娱乐'], ['音乐音频','音乐音频'],
+    ['阅读学习','阅读学习'], ['教育培训','教育培训'], ['考试升学','考试升学'], ['职场技能','职场技能'],
+    ['财经投资','财经投资'], ['股票基金','股票基金'], ['保险理财','保险理财'], ['房产家居','房产家居'],
+    ['装修设计','装修设计'], ['家用电器','家用电器'], ['美妆护肤','美妆护肤'], ['香水彩妆','香水彩妆'],
+    ['个人护理','个人护理'], ['服饰穿搭','服饰穿搭'], ['鞋包配饰','鞋包配饰'], ['奢侈品','奢侈品'],
+    ['运动健身','运动健身'], ['户外徒步','户外徒步'], ['减肥塑形','减肥塑形'], ['瑜伽舞蹈','瑜伽舞蹈'],
+    ['母婴育儿','母婴育儿'], ['孕产护理','孕产护理'], ['儿童教育','儿童教育'], ['宠物饲养','宠物饲养'],
+    ['美食烹饪','美食烹饪'], ['餐厅探店','餐厅探店'], ['烘焙甜品','烘焙甜品'], ['咖啡茶饮','咖啡茶饮'],
+    ['旅游出行','旅游出行'], ['酒店民宿','酒店民宿'], ['自驾游','自驾游'], ['汽车资讯','汽车资讯'],
+    ['购车用车','购车用车'], ['新能源汽车','新能源汽车'], ['摩托车','摩托车'], ['医疗健康','医疗健康'],
+    ['中医养生','中医养生'], ['心理健康','心理健康'], ['法律服务','法律服务'], ['婚恋交友','婚恋交友'],
+    ['社交娱乐','社交娱乐'], ['直播购物','直播购物'], ['电商优惠','电商优惠'], ['二手交易','二手交易'],
+    ['家居收纳','家居收纳'], ['园艺种植','园艺种植'], ['手工DIY','手工DIY'], ['公益环保','公益环保'],
+    ['时事新闻','时事新闻'], ['军事历史','军事历史'], ['工业制造','工业制造'], ['物流运输','物流运输']
+  ]
+};
+function valueSelectHtml(dimType, val) {
+  const opts = DIM_OPTIONS[dimType] || DIM_OPTIONS[1];
+  const v = String(val == null ? '' : val);
+  let html = '<select class="v-sel">';
+  if (v && !opts.some(o => o[0] === v)) html += `<option value="${esc(v)}" selected>${esc(v)}（自定义）</option>`;
+  opts.forEach(o => { html += `<option value="${esc(o[0])}" ${o[0]===v?'selected':''}>${esc(o[1])}</option>`; });
+  html += '</select>';
+  return html;
+}
+function onDimChange(dimSel) {
+  const row = dimSel.closest('.tg-row');
+  const dt = Number(dimSel.value);
+  const first = (DIM_OPTIONS[dt] || DIM_OPTIONS[1])[0][0];
+  const tmp = document.createElement('div');
+  tmp.innerHTML = valueSelectHtml(dt, first);
+  row.querySelector('.v-sel').replaceWith(tmp.firstChild);
+}
+function addTarget(dimType = 1, dimValue) {
   const box = document.getElementById('targets');
   const row = document.createElement('div'); row.className = 'tg';
+  const opts = DIM_OPTIONS[dimType] || DIM_OPTIONS[1];
+  const val = (dimValue == null || dimValue === '') ? opts[0][0] : String(dimValue);
   row.innerHTML = `<div class="tg-row">
-      <select onchange="this.parentNode.nextElementSibling.value=''">
-        <option value="1" ${dimType==1?'selected':''}>1 地域</option>
-        <option value="2" ${dimType==2?'selected':''}>2 年龄段</option>
-        <option value="3" ${dimType==3?'selected':''}>3 性别</option>
-        <option value="4" ${dimType==4?'selected':''}>4 兴趣</option>
+      <select class="dim-sel" onchange="onDimChange(this)">
+        <option value="1" ${dimType==1?'selected':''}>地域</option>
+        <option value="2" ${dimType==2?'selected':''}>年龄段</option>
+        <option value="3" ${dimType==3?'selected':''}>性别</option>
+        <option value="4" ${dimType==4?'selected':''}>兴趣</option>
       </select>
-      <input placeholder="值，如 110120 / 31-35 / male" value="${esc(dimValue)}">
+      ${valueSelectHtml(dimType, val)}
       <button class="rowbtn" type="button" onclick="this.closest('.tg').remove()">×</button>
     </div>`;
   box.appendChild(row);
@@ -194,15 +329,17 @@ function addTarget(dimType = 1, dimValue = '110120') {
 function collectTargets() {
   const out = [];
   document.querySelectorAll('#targets .tg').forEach(tg => {
-    const sel = tg.querySelector('select'); const inp = tg.querySelector('input');
-    if (inp.value.trim()) out.push({ dimType: Number(sel.value), dimValue: inp.value.trim() });
+    const dt = Number(tg.querySelector('.dim-sel').value);
+    const v = tg.querySelector('.v-sel').value.trim();
+    if (v) out.push({ dimType: dt, dimValue: v });
   });
   return out;
 }
 
 function openCreate() { editingId = null; resetForm(); document.getElementById('form-title').textContent = '投放新广告'; }
 function resetForm() {
-  ['f-title','f-url','f-cat','f-bid','f-budget'].forEach(id => document.getElementById(id).value = '');
+  ['f-title','f-url','f-bid','f-budget'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-cat').value = 'mobile';   // 类目下拉复位到第一项「数码」
   document.getElementById('f-who').textContent = ME != null ? ('广告商 #' + ME) : '—';
   document.getElementById('f-status').value = '1';
   document.getElementById('targets').innerHTML = ''; addTarget();
@@ -261,6 +398,7 @@ async function delAd(id) {
 }
 
 (function init() {
+  loadAdvertisers();  // 无论是否已登录，先把下拉列表准备好
   let saved = null; try { saved = sessionStorage.getItem('adv'); } catch (e) {}
   if (saved) {
     ME = parseInt(saved, 10);

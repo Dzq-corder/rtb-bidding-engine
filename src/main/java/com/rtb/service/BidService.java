@@ -408,7 +408,7 @@ public class BidService {
                     req.getRegion(),
                     TargetingMapper.resolveAgeBucket(req.getAge(), req.getAgeBucket()),
                     TargetingMapper.toGender(req.getGender()),
-                    req.getCategoryCode()));
+                    parseInterests(req.getInterests())));
         } catch (BreakerOpenException e) {
             // 熔断未放行：短路，本次未触达 DB
             log.warn("候选检索熔断短路（DB 未放行），走兜底");
@@ -419,6 +419,21 @@ public class BidService {
             log.warn("候选检索失败（超时/异常），走兜底: {} - {}", e.getClass().getSimpleName(), e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 解析逗号分隔的兴趣串为兴趣标签列表（中文原值，如「数码科技,游戏电竞」）。
+     * 去首尾空白、去空串、去重复；null/空串返回 null（mapper 拼掉兴趣过滤）。
+     * 用 LinkedHashSet 去重且保留请求顺序，IN 列表短（一个用户几个兴趣），无性能顾虑。
+     */
+    private static List<String> parseInterests(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        for (String part : raw.split(",")) {
+            String s = part.trim();
+            if (!s.isEmpty()) set.add(s);
+        }
+        return set.isEmpty() ? null : new ArrayList<>(set);
     }
 
     /** 兜底广告出口：Redis 优先，失败回退静态常量。hasAd=1、fallback=true、不计二价 */

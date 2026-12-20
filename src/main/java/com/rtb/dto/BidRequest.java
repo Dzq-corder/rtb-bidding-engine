@@ -40,9 +40,6 @@ public class BidRequest {
     /** 兴趣标签，逗号分隔 */
     private String interests;
 
-    /** 广告偏好类目。M1 用它做粗筛，M2 起定向条件走倒排求交 */
-    private String categoryCode;
-
     /**
      * 用户标识（登录态传 userId，未登录传设备 ID），频控维度。
      * 缺失时退化为按客户端 IP 频控。

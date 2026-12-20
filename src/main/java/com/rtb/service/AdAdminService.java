@@ -80,6 +80,11 @@ public class AdAdminService {
         return out;
     }
 
+    /** 登录下拉框的账号列表：从 ad 表 group by 出实际存在的广告主 */
+    public List<Map<String, Object>> listAdvertisers() {
+        return adMapper.listAdvertisers();
+    }
+
     /** 列表：先查总数再查当页，保证 total 与 list 出自同一份筛选条件 */
     public PageResult<Ad> page(AdQuery q) {
         long total = adMapper.countBy(q);
