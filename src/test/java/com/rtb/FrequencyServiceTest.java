@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -41,6 +42,7 @@ class FrequencyServiceTest {
 
     private StringRedisTemplate redis;
     private ValueOperations<String, String> ops;
+    private ListOperations<String, String> listOps;
     private FrequencyService service;
 
     @BeforeEach
@@ -48,13 +50,18 @@ class FrequencyServiceTest {
     void setUp() {
         redis = mock(StringRedisTemplate.class);
         ops = mock(ValueOperations.class);
+        listOps = mock(ListOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
+        when(redis.opsForList()).thenReturn(listOps);
 
         service = new FrequencyService(redis);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "dailyCap", 3);
         ReflectionTestUtils.setField(service, "maxCheck", 50);
         ReflectionTestUtils.setField(service, "ttlSeconds", 172800L);
+        ReflectionTestUtils.setField(service, "seenEnabled", true);
+        ReflectionTestUtils.setField(service, "seenSize", 10);
+        ReflectionTestUtils.setField(service, "seenTtlSeconds", 1800L);
     }
 
     private static Ad ad(long id, String bid) {
@@ -186,5 +193,90 @@ class FrequencyServiceTest {
 
         // 不抛异常即通过
         service.recordWin("u:1", 101L);
+    }
+
+    // ---------------- filterSeen（跨请求去重）----------------
+
+    @Test
+    @DisplayName("最近看过的广告被剔除，没看过的保留，顺序不变")
+    void filterSeen_removesRecentlySeen() {
+        List<Ad> matched = List.of(ad(101, "1.5"), ad(102, "1.2"), ad(103, "0.9"));
+        // 最近看过 101、103
+        when(listOps.range(anyString(), eq(0L), eq(-1L))).thenReturn(List.of("101", "103"));
+
+        FrequencyService.FilterResult r = service.filterSeen("u:1", matched);
+
+        assertEquals(2, r.filtered());
+        assertEquals(List.of(102L), r.remaining().stream().map(Ad::getId).toList());
+    }
+
+    @Test
+    @DisplayName("seen 为空时全部放行，不误剔")
+    void filterSeen_emptySeenPassThrough() {
+        List<Ad> matched = List.of(ad(101, "1.5"), ad(102, "1.2"));
+        when(listOps.range(anyString(), eq(0L), eq(-1L))).thenReturn(List.of());
+
+        FrequencyService.FilterResult r = service.filterSeen("u:1", matched);
+
+        assertEquals(0, r.filtered());
+        assertEquals(2, r.remaining().size());
+    }
+
+    @Test
+    @DisplayName("Redis 异常时放行全部候选（seen 降级，绝不能因为去重不出广告）")
+    void filterSeen_failOpenOnRedisError() {
+        List<Ad> matched = List.of(ad(101, "1.5"), ad(102, "1.2"));
+        when(listOps.range(anyString(), eq(0L), eq(-1L)))
+                .thenThrow(new RedisConnectionFailureException("mock down"));
+
+        FrequencyService.FilterResult r = service.filterSeen("u:1", matched);
+
+        assertEquals(0, r.filtered());
+        assertEquals(2, r.remaining().size());
+    }
+
+    @Test
+    @DisplayName("无标识时不查 Redis，直接放行")
+    void filterSeen_noIdent_noRedisCall() {
+        List<Ad> matched = List.of(ad(101, "1.5"));
+
+        service.filterSeen(null, matched);
+
+        verifyNoInteractions(listOps);
+    }
+
+    @Test
+    @DisplayName("seenEnabled=false 时整条 seen 链路跳过")
+    void filterSeen_disabled_noRedisCall() {
+        ReflectionTestUtils.setField(service, "seenEnabled", false);
+        List<Ad> matched = List.of(ad(101, "1.5"));
+
+        service.filterSeen("u:1", matched);
+        service.recordSeen("u:1", 101L);
+
+        verifyNoInteractions(listOps);
+    }
+
+    // ---------------- recordSeen ----------------
+
+    @Test
+    @DisplayName("recordSeen 用一段 Lua 原子完成 LREM+LPUSH+LTRIM+EXPIRE（长度与 TTL 随脚本下发）")
+    void recordSeen_executesAtomicLua() {
+        when(redis.execute(any(RedisScript.class), anyList(), any(), any(), any())).thenReturn(1L);
+
+        service.recordSeen("u:1", 101L);
+
+        verify(redis).execute(any(RedisScript.class), anyList(),
+                eq("101"), eq("10"), eq("1800"));
+    }
+
+    @Test
+    @DisplayName("seen 记录失败只记日志，不外抛")
+    void recordSeen_failSilently() {
+        when(redis.execute(any(RedisScript.class), anyList(), any(), any(), any()))
+                .thenThrow(new RedisConnectionFailureException("mock down"));
+
+        // 不抛异常即通过
+        service.recordSeen("u:1", 101L);
     }
 }

@@ -3,6 +3,7 @@ package com.rtb.service;
 import com.rtb.entity.Ad;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.ListOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 频次控制（Frequency Capping）—— 解决「同一用户反复刷到同一广告」。
@@ -50,6 +53,20 @@ public class FrequencyService {
                     + "if v == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end "
                     + "return v", Long.class);
 
+    /**
+     * seen 记录 Lua：LREM 去重 + LPUSH 头部插入 + LTRIM 截断 + EXPIRE 续期，一段脚本原子完成。
+     *
+     * <p>为什么不用 Java 四步：与 WIN_SCRIPT 同理，拆开会有「插入后没截断/没 TTL」的中间态。
+     * LREM 先删旧值再 LPUSH，保证同一广告在列表里只有一条、且总排在最前（最新）。
+     * ARGV: [1]=adId, [2]=保留长度(seenSize), [3]=TTL(秒)
+     */
+    private static final RedisScript<Long> SEEN_SCRIPT = RedisScript.of(
+            "redis.call('LREM', KEYS[1], 0, ARGV[1]) "
+                    + "redis.call('LPUSH', KEYS[1], ARGV[1]) "
+                    + "redis.call('LTRIM', KEYS[1], 0, tonumber(ARGV[2]) - 1) "
+                    + "redis.call('EXPIRE', KEYS[1], ARGV[3]) "
+                    + "return 1", Long.class);
+
     /** 总开关：false 时整条链路跳过，行为与改造前完全一致（压测 A/B 对照用） */
     @Value("${rtb.freq.enabled:true}")
     private boolean enabled;
@@ -69,6 +86,23 @@ public class FrequencyService {
     /** 计数 key 的 TTL（秒），默认 2 天，与预算 key 口径一致 */
     @Value("${rtb.freq.ttl-seconds:172800}")
     private long ttlSeconds;
+
+    // ===== 跨请求去重（seen）：记住用户最近看过的广告，避免连续刷到同一条 =====
+    // 与上面的「单广告每日频控」是两个互补维度：
+    //   · 频控管「一天最多看几次」，按自然日计数；
+    //   · seen 管「最近几条别重复」，按滚动窗口，不跨自然日重置。
+
+    /** seen 总开关：false 时整条 seen 链路跳过 */
+    @Value("${rtb.freq.seen.enabled:true}")
+    private boolean seenEnabled;
+
+    /** 记住最近多少条已展示广告（List 长度上限） */
+    @Value("${rtb.freq.seen.size:10}")
+    private int seenSize;
+
+    /** seen key 的 TTL（秒），默认 30 分钟：用户长时间不刷后允许重新看到 */
+    @Value("${rtb.freq.seen.ttl-seconds:1800}")
+    private long seenTtlSeconds;
 
     public FrequencyService(StringRedisTemplate redis) {
         this.redis = redis;
@@ -182,6 +216,74 @@ public class FrequencyService {
             log.warn("读取频控计数失败 ident={} adId={}: {}", ident, adId, e.getClass().getSimpleName());
             return 0;
         }
+    }
+
+    // ==================== 跨请求去重（seen）====================
+
+    /**
+     * 剔除该标识「最近看过」的广告，避免连续刷新看到同一条。
+     *
+     * <p>一次 {@code LRANGE} 取回整个 seen 列表（最多 seenSize 条，默认 10），
+     * 在内存里转 Set 逐个判断候选是否在最近展示里——N 个候选一次往返，不逐条查。
+     *
+     * <p>与频控一样降级放行：seen 是体验优化，异常绝不能导致不出广告。
+     *
+     * @param ident   频控标识（与单广告频控共用，见 {@link #identOf}）
+     * @param matched 候选列表（出价降序，seen 过滤前）
+     */
+    public FilterResult filterSeen(String ident, List<Ad> matched) {
+        if (!seenEnabled || seenSize <= 0 || ident == null || matched == null || matched.isEmpty()) {
+            return FilterResult.passThrough(matched);
+        }
+        try {
+            ListOperations<String, String> list = redis.opsForList();
+            List<String> seen = list.range(seenKey(ident), 0, -1);
+            if (seen == null || seen.isEmpty()) {
+                return FilterResult.passThrough(matched);
+            }
+            Set<String> seenIds = new HashSet<>(seen);   // O(1) 判断，避免每条候选线性扫列表
+            List<Ad> remain = new ArrayList<>(matched.size());
+            int filtered = 0;
+            for (Ad ad : matched) {
+                if (seenIds.contains(String.valueOf(ad.getId()))) {
+                    filtered++;
+                } else {
+                    remain.add(ad);
+                }
+            }
+            if (filtered > 0) {
+                log.debug("seen 去重剔除 {} 个候选 ident={}", filtered, ident);
+            }
+            return new FilterResult(remain, filtered);
+        } catch (Exception e) {
+            log.warn("seen 查询失败，本次放行 ident={}: {} - {}",
+                    ident, e.getClass().getSimpleName(), e.getMessage());
+            return FilterResult.passThrough(matched);
+        }
+    }
+
+    /**
+     * 中标后把广告记入 seen 列表（最近展示），Lua 原子去重+插入+截断+续期。
+     *
+     * <p>与 {@link #recordWin} 一样放在 billCostMs 之后调用，且内部 try-catch，
+     * 失败只记日志、不影响竞价返回。
+     */
+    public void recordSeen(String ident, Long adId) {
+        if (!seenEnabled || seenSize <= 0 || ident == null || adId == null) {
+            return;
+        }
+        try {
+            redis.execute(SEEN_SCRIPT, List.of(seenKey(ident)),
+                    String.valueOf(adId), String.valueOf(seenSize), String.valueOf(seenTtlSeconds));
+        } catch (Exception e) {
+            log.warn("seen 记录失败（忽略） ident={} adId={}: {}",
+                    ident, adId, e.getClass().getSimpleName());
+        }
+    }
+
+    /** seen key 结构：{@code seen:{ident}}，不带日期——靠 LTRIM 滚动窗口 + TTL 控制，不跨自然日重置 */
+    private String seenKey(String ident) {
+        return "seen:" + ident;
     }
 
     /**

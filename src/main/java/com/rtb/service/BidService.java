@@ -186,7 +186,15 @@ public class BidService {
         List<Ad> effective = freqResult.remaining();
         int freqFiltered = freqResult.filtered();
 
-        // 候选全部超频 → 兜底（与「检索为空」同一出口，绝不返回空广告）
+        // ②.6 跨请求去重（seen）：剔除该用户最近看过的广告，避免连续刷新看到同一条。
+        //      与单广告频控互补：频控管「一天最多几次」，seen 管「最近几条别重复」。
+        //      同样放在预热/计费之前，被剔除的候选不参与二价、不扣费。
+        //      同样纯读、异常放行；filtered 累加到 freqFiltered 一起带出。
+        FrequencyService.FilterResult seenResult = frequencyService.filterSeen(freqIdent, effective);
+        effective = seenResult.remaining();
+        freqFiltered += seenResult.filtered();
+
+        // 候选全部超频/全部看过 → 兜底（与「检索为空」同一出口，绝不返回空广告）
         if (effective.isEmpty()) {
             BidRequest.Result r = buildFallback(requestId);
             // 把真实剔除数带出去，便于区分「无候选」与「全部超频」两种兜底
@@ -291,6 +299,8 @@ public class BidService {
         //      recordWin 内部 try-catch，失败只记日志，不影响本次返回。
         // ---------------------------------------------------------
         frequencyService.recordWin(freqIdent, winner.getId());
+        // seen 去重计数：同样在 billCostMs 之后、内部 try-catch，失败不影响返回
+        frequencyService.recordSeen(freqIdent, winner.getId());
 
         BidRequest.Result r = buildResult(requestId, candidates, matched, effective, winner, payPrice);
         emit(requestId, req, r, ms(startNanos, System.nanoTime()), candidateCostMs, billCostMs, freqFiltered);
