@@ -98,7 +98,7 @@
   <div class="profile">
     <span class="ptitle">用户画像</span>
     <label>用户ID <input id="p-user" type="text" value="demo-user-001"></label>
-    <label>地域 <input id="p-region" type="text" value="110120"></label>
+    <label>地域 <select id="p-province"></select><input type="hidden" id="p-region"></label>
     <label>年龄 <input id="p-age" type="number" value="33"></label>
     <label>性别 <select id="p-gender"><option value="1">男</option><option value="2">女</option></select></label>
     <label>兴趣 <div class="ints" id="p-ints"></div></label>
@@ -111,12 +111,13 @@
   </div>
   <div class="hint" id="hint">滚动或点击即可加载新广告 ▾</div>
 
+<script src="region-tree.js"></script>
 <script>
 const feed = document.getElementById('feed');
 const hint = document.getElementById('hint');
-// 取值必须与 ad / ad_target 中的真实数据对齐（对不上的维度会命中 0 条候选 → 全部走兜底）：
-// 区县取库里投放量前三（110120/110109/310113）
-const REGIONS = ['110120', '110120', '110120', '110109', '310113']; // 热门区县权重更高
+// 地域两级联动：省/市名 -> 区县编码列表，来自 region-tree.js（造数脚本码表，编码与库一致）
+// 第一个下拉选省/直辖市(中文)，第二个下拉选区县(编码)，提交的是区县编码
+const PROVINCES = Object.keys(REGION_TREE);
 const USER_IDS = ['demo-user-001','demo-user-002','demo-user-003','demo-user-004','demo-user-005'];
 // 兴趣池：与造数脚本 INTERESTS / ad_target.dim_type=4 的真实取值一致（中文标签）
 const INTERESTS = ['数码科技','手机通讯','电脑办公','摄影摄像','游戏电竞','动漫二次元',
@@ -149,11 +150,34 @@ function selectedInterests() {
 }
 renderInterests([]);
 
+// 地域：只展示省/市中文下拉；区县码隐藏提交给后端做定向匹配（区县无中文名，且后端只认6位区县码）
+function renderProvinces() {
+  const sel = document.getElementById('p-province');
+  sel.innerHTML = '';
+  PROVINCES.forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  });
+}
+// 选中的省/市 -> 自动取该省市下第一个区县码，写入隐藏域（用户看到的是省市，后端拿到的是区县码）
+function pickDistrict(province) {
+  const list = REGION_TREE[province] || [];
+  document.getElementById('p-region').value = list.length ? list[0] : '110120';
+}
+// 省市切换时联动隐藏的区县码
+document.getElementById('p-province').addEventListener('change', e => {
+  pickDistrict(e.target.value);
+});
+renderProvinces();
+pickDistrict(PROVINCES[0]);
+
 // 随机生成一组用户标签，只填入输入框，不发请求
 function refreshProfile() {
   const age = 18 + Math.floor(Math.random() * 43);          // 18~60
   const gender = Math.random() < 0.5 ? 1 : 2;               // 男/女
-  const region = REGIONS[Math.floor(Math.random() * REGIONS.length)];
+  const prov = PROVINCES[Math.floor(Math.random() * PROVINCES.length)];
   const uid = USER_IDS[Math.floor(Math.random() * USER_IDS.length)];
   // 随机选 1~3 个兴趣（一个用户可有多个）
   const intCnt = 1 + Math.floor(Math.random() * 3);
@@ -163,7 +187,8 @@ function refreshProfile() {
     if (!ints.includes(pick)) ints.push(pick);
   }
   document.getElementById('p-user').value = uid;
-  document.getElementById('p-region').value = region;
+  document.getElementById('p-province').value = prov;
+  pickDistrict(prov);
   document.getElementById('p-age').value = age;
   document.getElementById('p-gender').value = String(gender);
   renderInterests(ints);
@@ -247,6 +272,32 @@ function addCard(d, errMsg, wallMs) {
         <span class="cell">检索耗时 <b>${d.cost && d.cost.candidate != null ? d.cost.candidate : '-'}</b> ms</span>
         <span class="cell">接口耗时 <b>${wallMs != null ? wallMs : '-'}</b> ms</span>
       </div>`;
+    // 统计埋点：中标卡片刷出即报曝光；点卡片报点击。兜底卡片不报（无真实广告/不计费）
+    if (win && d.requestId && d.winner && d.winner.adId) {
+      const reqId = d.requestId;
+      const adId = d.winner.adId;
+      const uid = document.getElementById('p-user').value.trim() || 'demo-user-001';
+      const base = { requestId: reqId, adId: adId, userId: uid };
+      // 曝光：只在卡片真正渲染时发一次（幂等由后端 event_id 保证）
+      const impBody = Object.assign({}, base, { payPrice: d.payPrice || null });
+      fetch('/track/imp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(impBody)
+      }).catch(() => {});
+      // 点击：绑定卡片自身，不与"点空白加载"冲突（那个只判断 e.target===feed）
+      c.style.cursor = 'pointer';
+      c.title = '点击此广告上报点击事件';
+      let clicked = false;
+      c.addEventListener('click', () => {
+        if (clicked) return; // 单卡片最多记一次点击，避免重复刷
+        clicked = true;
+        c.style.boxShadow = '0 0 0 2px #2563eb';
+        fetch('/track/click', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(base)
+        }).catch(() => {});
+      });
+    }
     el = c;
     // 实时统计
     document.getElementById('s-total').textContent = stats.total;

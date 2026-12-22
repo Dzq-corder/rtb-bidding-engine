@@ -59,7 +59,8 @@ ad 表
   · daily_budget   离散四档 100 / 500 / 2000 / 10000，权重 30/28/24/18
                    （想严格对齐设计说明§3.1 的四档各 25% → 改 BUDGET_TIERS）
   · status         1 在投 80% / 2 暂停 15% / 3 已耗尽 5%
-  · title          「类目前缀 × 品牌词 × 产品词 × 版本后缀」，不用随机字符串
+  · title          「类目前缀 × 品牌词 × 产品词 × 规格词 × 颜色(30%) × 版本后缀」，不用随机字符串
+  · 主营类目       每个广告主先定一个主类目，85% 的广告落在这里（真实广告主不会跨 20 个行业乱投）
   · 硬约束         bid 必须 < daily_budget（设计说明实测 50 万条中违规 0 条）
 
 ad_target 表（每广告平均 12.87 个条件 → 643 万行）
@@ -81,16 +82,18 @@ ad_target 表（每广告平均 12.87 个条件 → 643 万行）
   python tools/gen_ad_data.py --seed 2026          换随机种子（默认 42，保证可复现）
   python tools/gen_ad_data.py --out data           指定输出目录
 
-导入 MySQL（先 docker cp 进容器，容器名按 docker-compose.yml）：
-  docker cp data/ad.csv        rtb-mysql:/tmp/ad.csv
-  docker cp data/ad_target.csv rtb-mysql:/tmp/ad_target.csv
-  docker exec -i rtb-mysql mysql -uroot rtb --local-infile=1 -e \
-    "LOAD DATA LOCAL INFILE '/tmp/ad.csv' INTO TABLE ad
-     FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n'
+导入 MySQL（以 docker-compose.yml 的 rtb2- 容器为例，须放 secure_file_priv 白名单目录）：
+  docker cp data/ad.csv        rtb2-mysql:/var/lib/mysql-files/ad.csv
+  docker cp data/ad_target.csv rtb2-mysql:/var/lib/mysql-files/ad_target.csv
+  docker exec rtb2-mysql mysql -uroot rtb -e "TRUNCATE ad; TRUNCATE ad_target;"
+  docker exec rtb2-mysql mysql -uroot rtb --default-character-set=utf8mb4 -e \
+    "LOAD DATA INFILE '/var/lib/mysql-files/ad.csv' INTO TABLE ad
+     CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' LINES TERMINATED BY '\n'
      (id,advertiser_id,title,creative_url,category_code,bid,daily_budget,status,created_at,updated_at)"
-  docker exec -i rtb-mysql mysql -uroot rtb --local-infile=1 -e \
-    "LOAD DATA LOCAL INFILE '/tmp/ad_target.csv' INTO TABLE ad_target
-     FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n' (ad_id,dim_type,dim_value)"
+  docker exec rtb2-mysql mysql -uroot rtb --default-character-set=utf8mb4 -e \
+    "LOAD DATA INFILE '/var/lib/mysql-files/ad_target.csv' INTO TABLE ad_target
+     CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' LINES TERMINATED BY '\n'
+     (ad_id,dim_type,dim_value)"
 """
 
 import argparse
@@ -212,6 +215,38 @@ CATEGORIES = [
 ]
 
 TITLE_SUFFIX = ["", "Pro", "Max", "青春版", "旗舰版", "2026款", "限量版", "Plus"]
+
+# 每个类目的规格/型号词：同一品牌同一产品配上不同规格，标题才不会千篇一律
+# （原来只有 20×5×5×8=4000 种标题，50 万条平均重复 125 次）
+CATEGORY_SPECS = {
+    "mobile":      ["128GB", "256GB", "512GB", "1TB", "8+256GB", "12+512GB"],
+    "computer":    ["14英寸", "16英寸", "i5/16G", "i7/32G", "R7/16G", "2TB固态"],
+    "beauty":      ["30ml", "50ml", "100ml", "双支装", "礼盒装", "体验装"],
+    "apparel":     ["S码", "M码", "L码", "XL码", "2XL码", "宽松版"],
+    "food":        ["500g", "1kg", "2kg", "家庭装", "礼盒装", "尝鲜装"],
+    "home":        ["1.2米", "1.5米", "1.8米", "原木色", "胡桃色", "简约款"],
+    "maternal":    ["S码", "M码", "L码", "XL码", "大包装", "体验装"],
+    "education":   ["入门班", "进阶班", "季卡", "年卡", "基础版", "全科版"],
+    "finance":     ["月卡", "季卡", "年卡", "基础版", "专业版", "VIP版"],
+    "insurance":   ["基础版", "升级版", "50万保额", "100万保额", "全家版", "年度版"],
+    "travel":      ["双人游", "亲子游", "3天2晚", "5天4晚", "周末档", "特惠版"],
+    "auto":        ["两驱版", "四驱版", "纯电版", "混动版", "长续航版", "顶配版"],
+    "game":        ["标准版", "豪华版", "限定版", "赛季版", "联名款", "典藏版"],
+    "medical":     ["基础版", "升级版", "单人版", "家庭版", "年度版", "尊享版"],
+    "fitness":     ["入门款", "专业款", "家用款", "商用款", "轻量款", "加厚款"],
+    "pet":         ["小包", "中包", "大包", "5kg装", "10kg装", "尝鲜装"],
+    "realestate":  ["一居", "两居", "三居", "精装", "毛坯", "现房"],
+    "recruit":     ["基础版", "进阶版", "季卡", "年卡", "单人版", "团队版"],
+    "industrial":  ["标准型", "加强型", "工业级", "微型", "高精度", "防爆型"],
+    "agriculture": ["5kg装", "10kg装", "25kg装", "基础版", "增效型", "缓释型"],
+}
+# 通用配色词：30% 的标题再拼一个颜色，进一步增加组合
+TITLE_COLORS = ["曜石黑", "星空灰", "月光白", "冰川蓝", "晨曦金", "樱粉",
+                "墨绿", "银灰", "远山青", "云杉白", "赤霞橙", "雾霭紫"]
+TITLE_COLOR_RATIO = 0.30
+# 广告主「主营类目」倾向：85% 的广告落在该广告主的主类目上
+# （真实广告主不会 20 个行业乱投，原来同一广告主 300 条横跨 20 个类目太假）
+ADV_HOME_CAT_RATIO = 0.85
 
 # 60 个兴趣标签
 INTERESTS = [
@@ -442,6 +477,8 @@ def gen_ads(rnd, n, now):
     cat_codes = [c[0] for c in CATEGORIES]
     cat_w = [1.0 / ((i + 1) ** CATEGORY_ZIPF_ALPHA) for i in range(len(cat_codes))]
     pick_cat = make_picker(cat_codes, cat_w)
+    # 每个广告主的主类目（85% 的广告落在这里，其余 15% 才跨类目）
+    adv_home_cat = [pick_cat(rnd) for _ in range(ADVERTISER_COUNT)]
 
     # 广告主规模：Zipf 幂律 + 上限截断 + 余量重分配
     adv_w = [1.0 / ((i + 1) ** ADVERTISER_ZIPF_ALPHA) for i in range(ADVERTISER_COUNT)]
@@ -482,9 +519,16 @@ def gen_ads(rnd, n, now):
 
     ads = []
     for i in range(n):
-        code = pick_cat(rnd)
+        adv_id = advertiser_ids[i]
+        if rnd.random() < ADV_HOME_CAT_RATIO:
+            code = adv_home_cat[adv_id - 1]      # 广告主主营类目
+        else:
+            code = pick_cat(rnd)
         _, prefix, brands, products = cat_map[code]
-        title = prefix + rnd.choice(brands) + rnd.choice(products) + pick_suffix(rnd)
+        title = (prefix + rnd.choice(brands) + rnd.choice(products)
+                 + rnd.choice(CATEGORY_SPECS[code]) + pick_suffix(rnd))
+        if rnd.random() < TITLE_COLOR_RATIO:
+            title += rnd.choice(TITLE_COLORS)
 
         budget = pick_budget(rnd)
         # 出价：主分布（BID_HIGH_RATIO=0 时不再叠高价抢量档）
@@ -507,7 +551,7 @@ def gen_ads(rnd, n, now):
 
         ads.append({
             "id": i + 1,
-            "advertiser_id": advertiser_ids[i],
+            "advertiser_id": adv_id,
             "title": title,
             "creative_url": "https://cdn.rtb-demo.com/creative/%s/%d/%d.jpg"
                             % (code, (i + 1) % 1000, i + 1),
@@ -707,6 +751,10 @@ def self_test(ads, geo, total_rows, dim_cnt, inv, rnd, scale, quick):
     print("  category_code     %d 个取值，Top1=%.1f%% 前5=%.1f%% 前10=%.1f%%" % (
         len(cc), top[0] / n * 100, sum(top[:5]) / n * 100, sum(top[:10]) / n * 100))
 
+    tset = set(a["title"] for a in ads)
+    print("  title             唯一 %d 种 / %d 行（平均每条重复 %.1f 次）" % (
+        len(tset), n, n / len(tset)))
+
     bids = sorted(a["bid"] for a in ads)
     print("  bid               P50=%.2f P90=%.2f P95=%.2f P99=%.2f max=%.2f mean=%.2f" % (
         pct(bids, 0.50), pct(bids, 0.90), pct(bids, 0.95), pct(bids, 0.99),
@@ -844,7 +892,7 @@ def main():
     scale = AD_COUNT / ad_count if args.quick else 1.0
 
     rnd = random.Random(args.seed)
-    now = datetime(2026, 10, 1, 0, 0, 0)
+    now = datetime(2026, 12, 1, 0, 0, 0)
     os.makedirs(args.out, exist_ok=True)
 
     print("RTB 造数脚本")
@@ -875,11 +923,12 @@ def main():
     self_test(ads, geo, total, dim_cnt, inv, rnd, scale, args.quick)
 
     if not args.quick:
-        print("\n导入 MySQL（先把 csv 拷进容器）：")
-        print("  docker cp %s rtb-mysql:/tmp/ad.csv" % ad_path.replace("\\", "/"))
-        print("  docker cp %s rtb-mysql:/tmp/ad_target.csv" % t_path.replace("\\", "/"))
-        print("  docker exec -i rtb-mysql mysql -uroot rtb --local-infile=1 -e \"LOAD DATA LOCAL INFILE '/tmp/ad.csv' INTO TABLE ad FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n' (id,advertiser_id,title,creative_url,category_code,bid,daily_budget,status,created_at,updated_at)\"")
-        print("  docker exec -i rtb-mysql mysql -uroot rtb --local-infile=1 -e \"LOAD DATA LOCAL INFILE '/tmp/ad_target.csv' INTO TABLE ad_target FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n' (ad_id,dim_type,dim_value)\"")
+        print("\n导入 MySQL（容器名按 docker-compose.yml：rtb2-mysql，目录必须是 /var/lib/mysql-files）：")
+        print("  docker cp %s rtb2-mysql:/var/lib/mysql-files/ad.csv" % ad_path.replace("\\", "/"))
+        print("  docker cp %s rtb2-mysql:/var/lib/mysql-files/ad_target.csv" % t_path.replace("\\", "/"))
+        print("  docker exec rtb2-mysql mysql -uroot rtb -e \"TRUNCATE ad; TRUNCATE ad_target;\"")
+        print("  docker exec rtb2-mysql mysql -uroot rtb --default-character-set=utf8mb4 -e \"LOAD DATA INFILE '/var/lib/mysql-files/ad.csv' INTO TABLE ad CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n' (id,advertiser_id,title,creative_url,category_code,bid,daily_budget,status,created_at,updated_at)\"")
+        print("  docker exec rtb2-mysql mysql -uroot rtb --default-character-set=utf8mb4 -e \"LOAD DATA INFILE '/var/lib/mysql-files/ad_target.csv' INTO TABLE ad_target CHARACTER SET utf8mb4 FIELDS TERMINATED BY ',' LINES TERMINATED BY '\\n' (ad_id,dim_type,dim_value)\"")
 
 
 if __name__ == "__main__":

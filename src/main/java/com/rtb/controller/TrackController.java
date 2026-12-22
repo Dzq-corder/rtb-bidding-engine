@@ -4,6 +4,7 @@ import com.rtb.common.ApiResponse;
 import com.rtb.dto.TrackRequest;
 import com.rtb.entity.AdEvent;
 import com.rtb.mapper.AdEventMapper;
+import com.rtb.mapper.StatsOverviewMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.Data;
@@ -19,6 +20,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 曝光 / 点击回传 + CTR 统计 —— 漏斗闭环入口。
@@ -46,6 +51,7 @@ public class TrackController {
     private static final int TYPE_CLICK = 2;
 
     private final AdEventMapper adEventMapper;
+    private final StatsOverviewMapper statsOverviewMapper;
 
     @PostMapping("/track/imp")
     public ApiResponse<TrackResult> imp(@Valid @RequestBody TrackRequest req,
@@ -77,6 +83,60 @@ public class TrackController {
         s.setCtr(imp == 0 ? null
                 : BigDecimal.valueOf(click * 100.0 / imp).setScale(2, RoundingMode.HALF_UP));
         return ApiResponse.ok(s);
+    }
+
+    /**
+     * 统计看板列表：按广告聚合当日曝光/点击/CTR，曝光降序。
+     * 复用 CtrStats 的字段口径；limit 上限 100，避免大表全量聚合。
+     */
+    @GetMapping("/stats/ctr/list")
+    public ApiResponse<List<CtrStats>> ctrList(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "20") int limit) {
+        LocalDateTime from = (date == null ? LocalDate.now() : date).atStartOfDay();
+        int size = Math.max(1, Math.min(limit, 100));
+        List<CtrStats> out = new ArrayList<>();
+        for (Map<String, Object> row : adEventMapper.aggregateCtr(from, size)) {
+            long adId = ((Number) row.get("adId")).longValue();
+            long imp = ((Number) row.get("impCnt")).longValue();
+            long click = ((Number) row.get("clickCnt")).longValue();
+            CtrStats s = new CtrStats();
+            s.setAdId(adId);
+            s.setDate(from.toLocalDate().toString());
+            s.setImpCnt(imp);
+            s.setClickCnt(click);
+            s.setCtr(imp == 0 ? null
+                    : BigDecimal.valueOf(click * 100.0 / imp).setScale(2, RoundingMode.HALF_UP));
+            out.add(s);
+        }
+        return ApiResponse.ok(out);
+    }
+
+    /**
+     * 统计大盘：一次返回四条链路的落表数据，供看板展示。
+     *
+     * <p>纯只读聚合，不碰竞价链路与消费组。四块数据同源于一次 /bid 发出的 bid_event，
+     * 靠 event_id 幂等，是同一批事件的不同侧面，数字口径不同属正常。
+     *
+     * @param hours 小时趋势取最近 N 个小时点，默认 24，上限 72
+     */
+    @GetMapping("/stats/overview")
+    public ApiResponse<Map<String, Object>> overview(
+            @RequestParam(defaultValue = "24") int hours) {
+        int h = Math.max(1, Math.min(hours, 72));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("funnel", statsOverviewMapper.funnel());
+        out.put("billing", statsOverviewMapper.billing());
+
+        // 小时趋势：Mapper 按 DESC 取最近 N 个点，这里反转成时间升序再给前端画图
+        List<Map<String, Object>> hourly = new ArrayList<>(statsOverviewMapper.hourly(h));
+        java.util.Collections.reverse(hourly);
+        out.put("hourly", hourly);
+
+        out.put("freqTop", statsOverviewMapper.freqTop(10));
+        return ApiResponse.ok(out);
     }
 
     /** 单次回传落库。弱校验：不强制 click 依赖对应 imp 已存在（简化，反作弊离线侧兜底） */

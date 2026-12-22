@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTB 统计看板</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; font-size: 13px; padding-left: 180px; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 180px; background: #0f172a; border-right: 1px solid #1e293b; z-index: 60; display: flex; flex-direction: column; }
+  .sidebar .brand { padding: 18px 20px; font-size: 15px; font-weight: 500; color: #fff; border-bottom: 1px solid #1e293b; }
+  .sidebar .brand small { display: block; font-size: 11px; color: #64748b; font-weight: 400; margin-top: 4px; }
+  .sidebar nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 9px; color: #94a3b8; text-decoration: none; font-size: 14px; cursor: pointer; transition: background .15s, color .15s; }
+  .sidebar nav a:hover { background: #1e293b; color: #e2e8f0; }
+  .sidebar nav a.on { background: #2563eb; color: #fff; }
+  .sidebar .ico { width: 16px; height: 16px; flex: 0 0 auto; }
+  .sidebar .foot { margin-top: auto; padding: 14px 20px; font-size: 11px; color: #475569; border-top: 1px solid #1e293b; }
+  body.in-frame { padding-left: 0; }
+  body.in-frame .sidebar { display: none; }
+  .top { background: #0f172a; color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .top h1 { font-size: 15px; font-weight: 500; }
+  .top input, .top select { padding: 6px 8px; border: 1px solid #334155; border-radius: 8px; background: #1e293b; color: #fff; font-size: 13px; }
+  .top label { font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 5px; }
+  .btn { background: #2563eb; color: #fff; border: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .btn:hover { background: #1d4ed8; }
+  .wrap { flex: 1; overflow-y: auto; padding: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .kpi { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-left: 3px solid #cbd5e1; }
+  .kpi.blue { border-left-color: #2563eb; }
+  .kpi.green { border-left-color: #16a34a; }
+  .kpi.orange { border-left-color: #ea580c; }
+  .kpi.purple { border-left-color: #7c3aed; }
+  .kpi .k { font-size: 12px; color: #64748b; }
+  .kpi .v { font-size: 25px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .panel { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); padding: 16px; }
+  .panel h2 { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+  .panel .desc { font-size: 11px; color: #94a3b8; margin-bottom: 14px; }
+  .funnel-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .funnel-row .lbl { width: 84px; color: #475569; font-size: 12px; flex: 0 0 auto; }
+  .funnel-row .track { flex: 1; background: #f1f5f9; border-radius: 5px; height: 20px; overflow: hidden; }
+  .funnel-row .fill { height: 100%; border-radius: 5px; background: #2563eb; }
+  .funnel-row .val { width: 76px; text-align: right; font-variant-numeric: tabular-nums; color: #0f172a; font-size: 12px; flex: 0 0 auto; }
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .metric { background: #f8fafc; border-radius: 9px; padding: 12px; }
+  .metric .k { font-size: 12px; color: #64748b; }
+  .metric .v { font-size: 20px; font-weight: 600; margin-top: 5px; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+  th { color: #64748b; font-weight: 500; font-size: 12px; background: #f8fafc; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .bar { display: inline-block; height: 8px; border-radius: 4px; background: #2563eb; vertical-align: middle; margin-right: 6px; }
+  .rank { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 22px; width: 22px; height: 22px; line-height: 1; text-align: center; border-radius: 6px; background: #f1f5f9; color: #64748b; font-size: 11px; margin-right: 8px; }
+  .rank.hot { background: #fef3c7; color: #b45309; }
+  .empty { color: #94a3b8; text-align: center; padding: 40px 20px; line-height: 1.8; }
+  .empty b { color: #64748b; }
+  .hint { font-size: 11px; color: #94a3b8; margin-top: 10px; line-height: 1.7; }
+  .trend-svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">RTB 控制台<small>Bidding Engine</small></div>
+    <nav id="sideNav">
+      <a data-page="guide" onclick="goPage('guide')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        演示指引
+      </a>
+      <a data-page="bid" onclick="goPage('bid')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg>
+        竞价页
+      </a>
+      <a data-page="admin" onclick="goPage('admin')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2" fill="currentColor" stroke="none"/></svg>
+        管理页
+      </a>
+      <a data-page="stats" class="on" onclick="goPage('stats')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        统计看板
+      </a>
+      <a data-page="advertiser" onclick="goPage('advertiser')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-3.3 3.6-6 8-6s8 2.7 8 6"/></svg>
+        我的报表
+      </a>
+    </nav>
+    <div class="foot">Spring Boot · JDK 17</div>
+  </aside>
+
+  <div class="top">
+    <h1>RTB 统计看板</h1>
+    <label>趋势 <select id="f-hours">
+      <option value="12">近 12 小时</option>
+      <option value="24" selected>近 24 小时</option>
+      <option value="48">近 48 小时</option>
+      <option value="72">近 72 小时</option>
+    </select></label>
+    <button class="btn" onclick="loadAll()">刷新</button>
+  </div>
+
+  <div class="wrap">
+    <div class="cards">
+      <div class="kpi blue"><div class="k">竞价请求</div><div class="v" id="k-req">-</div><div class="sub">bid_log 累计</div></div>
+      <div class="kpi green"><div class="k">有广告率</div><div class="v" id="k-hasad">-</div><div class="sub">真实竞价胜出占比</div></div>
+      <div class="kpi orange"><div class="k">总消耗</div><div class="v" id="k-spend">-</div><div class="sub">billing_event 累计</div></div>
+      <div class="kpi purple"><div class="k">整体 CTR</div><div class="v" id="k-ctr">-</div><div class="sub">当日曝光→点击</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>竞价漏斗</h2>
+        <div class="desc">从候选召回 to 胜出，逐层收窄（均值为每次请求）</div>
+        <div id="funnel"></div>
+        <div class="hint" id="funnel-hint"></div>
+      </div>
+      <div class="panel">
+        <h2>计费对账</h2>
+        <div class="desc">billing-recon 消费组落库 · 扣的钱 = 应收的钱</div>
+        <div class="metric-grid">
+          <div class="metric"><div class="k">账单笔数</div><div class="v" id="m-bill">-</div></div>
+          <div class="metric"><div class="k">总消耗</div><div class="v" id="m-spend">-</div></div>
+          <div class="metric"><div class="k">平均扣费</div><div class="v" id="m-avg">-</div></div>
+          <div class="metric"><div class="k">兜底请求</div><div class="v" id="m-fallback">-</div></div>
+        </div>
+        <div class="hint">一笔账单对应一次中标事件，靠 event_id 幂等，重复消费不重复记账。</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <h2>小时趋势：曝光与消耗</h2>
+      <div class="legend"><span><i style="background:#2563eb"></i>曝光数（柱）</span><span><i style="background:#ea580c"></i>消耗 ¥（线）</span></div>
+      <div id="trend"></div>
+      <div class="hint">数据来自 hourly-preagg 消费组的小时预聚合表（bid_stat_hourly），查询无需扫全量明细。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>频控 Top 广告</h2>
+        <div class="desc">freq-antifraud 消费组落库 · 曝光频次最高</div>
+        <div id="freq"></div>
+      </div>
+      <div class="panel">
+        <h2>按广告 CTR（当日 · 曝光降序）</h2>
+        <div class="desc">曝光/点击回传 · 一次竞价最多各计一次</div>
+        <div id="tbody"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+function goPage(page) { location.href = 'index.html#' + page; }
+if (window.self !== window.top) document.body.classList.add('in-frame');
+
+function fmt(n) { return Number(n || 0).toLocaleString('zh-CN'); }
+function money(n) { return '¥' + Number(n || 0).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+
+async function loadAll() {
+  const hours = document.getElementById('f-hours').value;
+  try {
+    const [ovResp, ctrResp] = await Promise.all([
+      fetch('/stats/overview?hours=' + hours),
+      fetch('/stats/ctr/list?limit=20')
+    ]);
+    const ov = await ovResp.json();
+    const ctr = await ctrResp.json();
+    if (ov.code !== 0) throw new Error(ov.msg || ('overview HTTP ' + ovResp.status));
+    if (ctr.code !== 0) throw new Error(ctr.msg || ('ctr HTTP ' + ctrResp.status));
+    renderOverview(ov.data);
+    renderCtr(ctr.data || []);
+  } catch (e) {
+    document.querySelector('.wrap').innerHTML =
+      '<div class="empty" style="padding-top:120px">统计接口不可用：<b>' + e.message + '</b><br>请确认后端已启动且 jar 为最新版本。</div>';
+  }
+}
+
+function renderOverview(d) {
+  const f = d.funnel || {}, b = d.billing || {};
+  const req = Number(f.requests || 0), hasAd = Number(f.hasAd || 0), fb = Number(f.fallback || 0);
+  document.getElementById('k-req').textContent = fmt(req);
+  document.getElementById('k-hasad').textContent = req ? (hasAd * 100 / req).toFixed(1) + '%' : '-';
+  document.getElementById('k-spend').textContent = money(b.totalSpend);
+  document.getElementById('m-bill').textContent = fmt(b.billCount);
+  document.getElementById('m-spend').textContent = money(b.totalSpend);
+  document.getElementById('m-avg').textContent = Number(b.billCount) ? money(Number(b.totalSpend) / Number(b.billCount)) : '-';
+  document.getElementById('m-fallback').textContent = fmt(fb);
+
+  // 漏斗：候选→匹配→有广告→曝光，横向条形按相对宽度
+  const cand = Number(f.avgCandidate || 0), match = Number(f.avgMatch || 0);
+  // 漏斗按"每次请求的数量级"作图：召回候选 → 定向匹配 → 频控剔除
+  let fh = '';
+  const maxQty = Math.max(cand, 1);
+  fh += funnelRow('召回候选', cand, cand / maxQty * 100, '#93c5fd', '');
+  fh += funnelRow('定向匹配', match, match / maxQty * 100, '#60a5fa', '');
+  fh += funnelRow('频控剔除', Number(f.avgFreqFiltered || 0), Number(f.avgFreqFiltered || 0) / maxQty * 100, '#f59e0b', '');
+  document.getElementById('funnel').innerHTML = fh;
+  document.getElementById('funnel-hint').innerHTML =
+    '平均候选 ' + fmt(cand) + ' → 定向匹配 ' + fmt(match) + ' → 每次请求平均剔除频控 ' + fmt(f.avgFreqFiltered || 0) +
+    '；有广告率 ' + (req ? (hasAd * 100 / req).toFixed(1) : '-') + '%、兜底 ' + fmt(fb) + ' 笔。<br>平均竞价耗时 ' + Number(f.avgCostMs || 0).toFixed(0) + 'ms。';
+
+  drawTrend(d.hourly || []);
+  renderFreq(d.freqTop || []);
+}
+
+function funnelRow(lbl, val, pct, color, suffix) {
+  return '<div class="funnel-row"><span class="lbl">' + lbl + '</span>'
+    + '<span class="track"><span class="fill" style="width:' + Math.max(2, Math.min(100, pct)) + '%;background:' + color + '"></span></span>'
+    + '<span class="val">' + fmt(val) + suffix + '</span></div>';
+}
+
+function drawTrend(rows) {
+  const box = document.getElementById('trend');
+  if (!rows.length) { box.innerHTML = '<div class="empty">暂无小时数据。去竞价页刷几条广告，等消费组落库后再刷新。</div>'; return; }
+  const W = 900, H = 240, padL = 46, padR = 52, padT = 16, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const n = rows.length;
+  const maxImp = Math.max(1, ...rows.map(r => Number(r.impressions || 0)));
+  const maxSpend = Math.max(1, ...rows.map(r => Number(r.spend || 0)));
+  const x = i => n === 1 ? padL + plotW / 2 : padL + i * plotW / (n - 1);
+  const yImp = v => padT + plotH - (Number(v || 0) / maxImp) * plotH;
+  const ySpend = v => padT + plotH - (Number(v || 0) / maxSpend) * plotH;
+  const barW = Math.max(4, Math.min(28, plotW / n * 0.55));
+
+  let s = '<svg class="trend-svg" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
+  // 横向网格 + 左轴刻度（曝光）
+  for (let g = 0; g <= 4; g++) {
+    const gy = padT + plotH * g / 4;
+    s += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="#eef2f7" stroke-width="1"/>';
+    s += '<text x="' + (padL - 8) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="#94a3b8">' + fmt(Math.round(maxImp * (4 - g) / 4)) + '</text>';
+    s += '<text x="' + (W - padR + 8) + '" y="' + (gy + 4) + '" text-anchor="start" font-size="11" fill="#ea580c">' + (maxSpend * (4 - g) / 4).toFixed(0) + '</text>';
+  }
+  // 曝光柱
+  rows.forEach((r, i) => {
+    const bx = x(i) - barW / 2, by = yImp(r.impressions);
+    s += '<rect x="' + bx + '" y="' + by + '" width="' + barW + '" height="' + (padT + plotH - by) + '" rx="2" fill="#2563eb" opacity="0.75"/>';
+  });
+  // 消耗折线
+  let pts = rows.map((r, i) => x(i) + ',' + ySpend(r.spend)).join(' ');
+  if (n > 1) s += '<polyline points="' + pts + '" fill="none" stroke="#ea580c" stroke-width="2"/>';
+  rows.forEach((r, i) => {
+    s += '<circle cx="' + x(i) + '" cy="' + ySpend(r.spend) + '" r="2.5" fill="#ea580c"/>';
+    if (n <= 12 || i % Math.ceil(n / 8) === 0) {
+      const hh = String(r.hour || '').slice(11, 16);
+      s += '<text x="' + x(i) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="10" fill="#94a3b8">' + hh + '</text>';
+    }
+  });
+  s += '</svg>';
+  box.innerHTML = s;
+}
+
+function renderFreq(rows) {
+  const box = document.getElementById('freq');
+  if (!rows.length) { box.innerHTML = '<div class="empty">暂无频次数据。去竞价页刷几条广告后刷新。</div>'; return; }
+  const max = Math.max(1, ...rows.map(r => Number(r.cnt || 0)));
+  let h = '';
+  rows.forEach((r, i) => {
+    const cnt = Number(r.cnt || 0);
+    h += '<div class="funnel-row"><span class="rank' + (i < 3 ? ' hot' : '') + '">' + (i + 1) + '</span>'
+      + '<span class="lbl" style="width:70px">广告 ' + r.adId + '</span>'
+      + '<span class="track"><span class="fill" style="width:' + (cnt / max * 100) + '%;background:#7c3aed"></span></span>'
+      + '<span class="val">' + fmt(cnt) + '</span></div>';
+  });
+  h += '<div class="hint">按 ad_id 累计曝光频次，用于识别异常集中曝光（demo 维度简化为广告，生产应按 userId）。</div>';
+  box.innerHTML = h;
+}
+
+function renderCtr(rows) {
+  const box = document.getElementById('tbody');
+  let tImp = 0, tClk = 0;
+  rows.forEach(r => { tImp += Number(r.impCnt || 0); tClk += Number(r.clickCnt || 0); });
+  document.getElementById('k-ctr').textContent = tImp ? (tClk * 100 / tImp).toFixed(2) + '%' : '-';
+  if (!rows.length) { box.innerHTML = '<div class="empty" style="padding:24px">当日暂无曝光数据。<br>去竞价页刷新广告、点卡片后再刷新。</div>'; return; }
+  const maxImp = Math.max.apply(null, rows.map(r => Number(r.impCnt || 0))) || 1;
+  let html = '<table><thead><tr><th>广告 ID</th><th>曝光</th><th>点击</th><th>CTR</th><th>占比</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    const imp = Number(r.impCnt || 0), clk = Number(r.clickCnt || 0);
+    const ctr = r.ctr != null ? Number(r.ctr).toFixed(2) + '%' : (imp ? '0.00%' : '-');
+    const w = Math.round(imp / maxImp * 100);
+    html += '<tr><td class="num">' + r.adId + '</td><td class="num">' + fmt(imp) + '</td>'
+      + '<td class="num">' + fmt(clk) + '</td><td class="num">' + ctr + '</td>'
+      + '<td><span class="bar" style="width:' + Math.max(2, w) + 'px"></span>' + w + '%</td></tr>';
+  });
+  html += '</tbody></table>';
+  box.innerHTML = html;
+}
+
+loadAll();
+</script>
+</body>
+</html>

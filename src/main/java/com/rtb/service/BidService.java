@@ -70,6 +70,14 @@ public class BidService {
     private BigDecimal minIncrement;
 
     /**
+     * M10：候选检索上限（按出价降序 top-N）。
+     * 二价只需前 2 名定胜出与成交价，正常第 1 个就成交；留 100 给 fall-through、
+     * 频控剔除、seen 去重留余量。加 LIMIT 后 MySQL 走 top-N 堆排序，不再全量 filesort。
+     */
+    @Value("${rtb.retrieve.limit:100}")
+    private int retrieveLimit;
+
+    /**
      * M5：整条链路总超时预算（ms），SLA 闸门。
      * M9 去线程池后仅用于计费循环的阶段截止判断（{@code now > deadline} 即放弃后续候选）。
      */
@@ -408,7 +416,8 @@ public class BidService {
                     req.getRegion(),
                     TargetingMapper.resolveAgeBucket(req.getAge(), req.getAgeBucket()),
                     TargetingMapper.toGender(req.getGender()),
-                    parseInterests(req.getInterests())));
+                    parseInterests(req.getInterests()),
+                    retrieveLimit));
         } catch (BreakerOpenException e) {
             // 熔断未放行：短路，本次未触达 DB
             log.warn("候选检索熔断短路（DB 未放行），走兜底");

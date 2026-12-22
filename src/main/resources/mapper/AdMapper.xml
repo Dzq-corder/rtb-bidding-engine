@@ -51,6 +51,9 @@
       )
     </if>
     ORDER BY a.bid DESC
+    <!-- M10：二价只需前 2 名定胜负/定价，正常第 1 个就成交；LIMIT 让 MySQL 走 top-N 堆排序，
+         不再对全部候选（热门区县约 698 行）全量 filesort。上限由 rtb.retrieve.limit 控制。 -->
+    LIMIT #{limit}
   </select>
 
   <select id="countActive" resultType="long">

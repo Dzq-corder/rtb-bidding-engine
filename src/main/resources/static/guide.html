@@ -64,10 +64,6 @@
   .tip.blue { background: #eff6ff; border-left-color: #3b82f6; color: #1e3a8a; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
-  th { color: #64748b; font-weight: 500; }
-  td code { font-size: 12px; }
   .foot { text-align: center; color: #94a3b8; font-size: 12px; margin-top: 24px; }
 </style>
 </head>
@@ -75,78 +71,73 @@
 <div class="wrap">
   <header>
     <h1>RTB 竞价引擎 · 演示指引</h1>
-    <p>一个可交互的实时竞价（Real-Time Bidding）演示系统。跟着下面的步骤，几分钟看懂引擎怎么跑。</p>
+    <p>跟着下面的步骤点一点，几分钟就能体验完整流程。不用装任何东西，也不用记命令。</p>
     <div class="tags">
-      <span>竞价 / 二价计费</span><span>定向检索</span><span>频控 + 去重</span>
-      <span>熔断降级</span><span>Kafka 异步</span><span>曝光/点击回传</span>
+      <span>点一下就刷新</span><span>自己改用户</span><span>自己投广告</span>
     </div>
   </header>
 
   <!-- 1 竞价页 -->
   <div class="card">
-    <h2><span class="n">1</span>竞价页 —— 看广告怎么被选中</h2>
-    <p class="lead">每刷一次，就是一次完整的 <code>/bid</code> 请求：召回候选 → 定向过滤 → 频控去重 → eCPM 排序 → 二价计费。</p>
+    <h2><span class="n">1</span>竞价页 —— 刷广告</h2>
+    <p class="lead">模拟一个人刷信息流，每刷一下就出来一条广告。</p>
     <div class="grid">
       <div>
-        <div class="step"><span class="k">触发</span><span class="v">点「手动刷新」，或<b>向下滚动鼠标滚轮</b>，或点击空白处 —— 每一下加载一条新广告。</span></div>
-        <div class="step"><span class="k">看什么</span><span class="v">每张卡片的<b>候选集 / 频控剔除 / 出价 / 成交价 / 检索耗时 / 接口耗时</b>，以及顶部实时统计。</span></div>
-        <div class="step"><span class="k">计费</span><span class="v">默认<b>二价</b>（second-price）：按下一名出价成交，不是自己的出价。</span></div>
+        <div class="step"><span class="k">怎么刷</span><span class="v">点「<b>手动刷新</b>」，或<b>向下滚动鼠标滚轮</b>，或点页面空白处 —— 每一下加载一条新广告。</span></div>
+        <div class="step"><span class="k">看哪里</span><span class="v">每张广告卡片上的<b>出价、成交价、候选集、耗时</b>，以及页面顶部的实时统计。</span></div>
       </div>
       <div>
-        <div class="step"><span class="k">用户画像</span><span class="v">顶部 5 个输入框可<b>手动改</b>：用户ID、地域、年龄、性别、类目。</span></div>
-        <div class="step"><span class="k">刷新词条</span><span class="v">点它<b>随机生成一组标签</b>（只填值，不发请求）；发请求时读输入框当前值。</span></div>
-        <div class="step"><span class="k">兜底</span><span class="v">红色「兜底」标记 = 检索为空或命中频控，系统返回默认广告，<b>绝不空手</b>。</span></div>
+        <div class="step"><span class="k">改用户</span><span class="v">顶部可以改<b>用户ID、地域、年龄、性别</b>；兴趣点一下就能多选。</span></div>
+        <div class="step"><span class="k">换一批</span><span class="v">点「<b>刷新词条</b>」随机生成一组新标签（只填到框里，不会发请求）；刷新广告时才按框里的值来。</span></div>
       </div>
     </div>
-    <div class="tip blue">演示频控 / 去重：<b>固定一个用户ID猛刷几次</b> —— 看同一广告/广告主被频控剔除、最近看过的广告不再重复出现；再点「刷新词条」换个用户，计数重置、广告又回来。这就是「给不同的人看」。</div>
+    <div class="tip blue">想看效果：把用户ID固定成同一个，连刷几次；再点「刷新词条」换个用户，广告会跟着变。</div>
+    <div class="tip">卡片上如果出现红色「<b>兜底</b>」标记，是正常的 —— 代表这次没有合适广告，系统给了一条保底广告。</div>
     <button class="go" data-page="bid">去竞价页 →</button>
   </div>
 
   <!-- 2 管理页 -->
   <div class="card">
-    <h2><span class="n">2</span>管理页 —— 广告主自助投放</h2>
-    <p class="lead">模拟广告商登录后，可查看、投放、编辑、暂停、删除自己的广告，并配置定向条件。</p>
-    <div class="step"><span class="k">登录</span><span class="v">输入<b>广告商 ID</b>即可，<b>无需密码</b>——谁都能登，登录后只看自己账号的广告。种子数据里广告主 ID 是 <code>1 ~ 20000</code>（共 2 万个），填这范围内的数字即可（如 <code>1</code>、<code>10</code>、<code>500</code>），超出范围会提示无效。</span></div>
-    <div class="step"><span class="k">列表</span><span class="v">按「全部 / 在投 / 暂停 / 已耗尽」切换，<b>只能看到并操作自己名下</b>的广告。</span></div>
-    <div class="step"><span class="k">投放</span><span class="v">点「+ 投放新广告」，填标题、出价、日预算，至少加一条<b>定向条件</b>（地域/年龄段/性别/兴趣）。</span></div>
-    <div class="step"><span class="k">联动</span><span class="v">在这里<b>投放/暂停</b>广告后，切回竞价页刷新，能立刻看到候选结果变化 —— 这就是管理端与竞价链路的实时联动。</span></div>
-    <div class="tip">类目提示：种子数据的广告类目是 <code>news/game/edu/finance/ecom/travel/auto/health</code>。竞价页类目下拉若选到不存在的类目会命中 0 条走兜底；想看正常竞价，类目选「不限」或用管理端投一条对应类目的广告。</div>
+    <h2><span class="n">2</span>管理页 —— 自己投广告</h2>
+    <p class="lead">模拟广告商登录，查看、投放、暂停、删除自己的广告。</p>
+    <div class="step"><span class="k">登录</span><span class="v">输入<b>广告商 ID</b>就行，<b>不用密码</b>，谁都能登。广告主 ID 是 <code>1 ~ 20000</code>，填这个范围内的数字即可（比如 <code>1</code>、<code>10</code>、<code>500</code>）。登录后只看得到自己账号的广告。</span></div>
+    <div class="step"><span class="k">筛选</span><span class="v">按「全部 / 在投 / 暂停 / 已耗尽」切换，只看自己名下的广告。</span></div>
+    <div class="step"><span class="k">投放</span><span class="v">点「<b>+ 投放新广告</b>」，填标题、出价、日预算，再加至少一条<b>定向条件</b>（地域 / 年龄段 / 性别 / 兴趣）。</span></div>
+    <div class="step"><span class="k">联动</span><span class="v">在这里<b>投放或暂停</b>广告后，切回竞价页刷新，马上能看到候选结果变化。</span></div>
     <button class="go" data-page="admin">去管理页 →</button>
   </div>
 
-  <!-- 3 数据闭环 -->
+  <!-- 3 统计看板 -->
   <div class="card">
-    <h2><span class="n">3</span>数据闭环 —— 曝光 / 点击 / CTR</h2>
-    <p class="lead">竞价只是开始，广告的效果靠回传数据衡量。系统提供曝光、点击回传和 CTR 统计接口。</p>
-    <table>
-      <thead><tr><th>接口</th><th>作用</th><th>特点</th></tr></thead>
-      <tbody>
-        <tr><td><code>POST /track/imp</code></td><td>曝光回传</td><td>按 requestId 幂等，重复上报只记一次</td></tr>
-        <tr><td><code>POST /track/click</code></td><td>点击回传</td><td>同上，幂等去重</td></tr>
-        <tr><td><code>GET /stats/ctr</code></td><td>查看点击率统计</td><td>按广告聚合曝光/点击/CTR</td></tr>
-      </tbody>
-    </table>
-    <div class="tip blue">幂等是怎么做的：曝光/click 用 <code>imp:{requestId}</code> / <code>click:{requestId}</code> 作键，<code>INSERT IGNORE</code>，重复上报返回 0 直接跳过，不会重复计数。</div>
+    <h2><span class="n">3</span>统计看板 —— 看广告效果</h2>
+    <p class="lead">看每条广告今天有多少曝光、多少点击、点击率多少。</p>
+    <div class="step"><span class="k">制造数据</span><span class="v">先在<b>竞价页</b>刷几条广告：广告一刷出来就自动记一次<b>曝光</b>，点一下卡片就记一次<b>点击</b>。</span></div>
+    <div class="step"><span class="k">看结果</span><span class="v">切到统计看板，能看到总曝光、总点击、整体点击率，以及每条广告的明细。</span></div>
+    <div class="step"><span class="k">筛选</span><span class="v">可以选日期、看 Top N；点「刷新」更新数据。</span></div>
+    <button class="go" data-page="stats">去统计看板 →</button>
   </div>
 
-  <!-- 4 Kafka 异步 -->
+  <!-- 4 我的报表 -->
   <div class="card">
-    <h2><span class="n">4</span>Kafka 异步 —— 削峰与可靠消费</h2>
-    <p class="lead">每次竞价发一条 <code>bid_event</code>，三个消费组各自消费同一份数据；失败消息进死信队列（DLT）兜底。</p>
-    <table>
-      <thead><tr><th>接口</th><th>作用</th></tr></thead>
-      <tbody>
-        <tr><td><code>GET /admin/kafka/lag?group=billing-recon</code></td><td>查看某消费组的积压（lag）</td></tr>
-        <tr><td><code>POST /admin/consumer/pause</code> · <code>resume</code></td><td>暂停 / 恢复消费</td></tr>
-        <tr><td><code>POST /admin/dlt/replay</code></td><td>死信消息重放（需先修数据源或代码）</td></tr>
-      </tbody>
-    </table>
-    <div class="step"><span class="k">三个组</span><span class="v"><code>billing-recon</code>（计费对账）、<code>hourly-preagg</code>（小时预聚合）、<code>freq-antifraud</code>（频次/反作弊）—— 一写多读，各自维护 offset。</span></div>
-    <div class="step"><span class="k">不丢不重</span><span class="v">消费端用 <code>processed_event(event_id, grp)</code> 去重表 + 业务写<b>同事务</b>，保证至少一次投递下不重复记账。</span></div>
-    <div class="tip">体验建议：多刷几次竞价页，再查 <code>/admin/kafka/lag</code>，能看到消费组在持续消化消息；想验证失败兜底，可在 DLT 里观察死信消息（命令行或可视化工具）。</div>
+    <h2><span class="n">4</span>我的报表 —— 看自己广告的成绩</h2>
+    <p class="lead">只看你登录的广告商名下的数据，别人的看不到。</p>
+    <div class="step"><span class="k">登录</span><span class="v">进「我的报表」，用广告商 ID 登录（比如 <b>1</b>），就能看到这个广告商自己的消耗、曝光、点击和点击率。</span></div>
+    <div class="step"><span class="k">看明细</span><span class="v">下面列出名下的每条广告：今天曝光多少、点了多少、花了多少钱，一目了然。</span></div>
+    <div class="step"><span class="k">换身份</span><span class="v">点右上「退出」再换个 ID 登录，看到的就是另一个广告商的数据，互不影响。</span></div>
+    <button class="go" data-page="advertiser">去我的报表 →</button>
   </div>
 
-  <div class="foot">RTB Bidding Engine · Spring Boot 3.2.5 · JDK 17 · MySQL + Redis + Kafka</div>
+  <!-- 5 玩点花样 -->
+  <div class="card">
+    <h2><span class="n">5</span>可以这样玩</h2>
+    <div class="step"><span class="k">换人</span><span class="v">在竞价页点「刷新词条」换个用户，看广告怎么变。</span></div>
+    <div class="step"><span class="k">投广告</span><span class="v">去管理页登录、投放一条广告，再回竞价页刷新，看它出不出来。</span></div>
+    <div class="step"><span class="k">停广告</span><span class="v">在管理页把刚投的广告暂停，回竞价页再刷，看它消不消失。</span></div>
+    <div class="step"><span class="k">看效果</span><span class="v">在竞价页刷一刷、点几张卡片，再去统计看板或我的报表看曝光、点击和点击率。</span></div>
+    <div class="tip">左侧栏可以随时在「演示指引 / 竞价页 / 管理页 / 统计看板 / 我的报表」之间切换，没登录的时候也能随便逛。</div>
+  </div>
+
+  <div class="foot">RTB Bidding Engine · 演示系统</div>
 </div>
 
 <script>

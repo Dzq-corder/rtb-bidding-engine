@@ -115,6 +115,12 @@ logging:
     console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
 
 rtb:
+  # ===== 候选检索上限（M10 优化）=====
+  # 每次竞价最多拉取的候选数（按出价降序 top-N）。
+  # 二价只需前 2 名定胜负/定价，正常第 1 个就成交；留 100 给 fall-through、
+  # 频控剔除、seen 去重的余量。加 LIMIT 后 MySQL 走 top-N 堆排序，不再全量 filesort。
+  retrieve:
+    limit: 100
   # ===== M5 超时与熔断配置 =====
   # 整条链路总超时预算（ms）：SLA 闸门，超过即放弃后续候选走兜底
   # M9 去线程池后，各依赖的超时不再由这里控制，而是下沉到驱动/SQL 层：

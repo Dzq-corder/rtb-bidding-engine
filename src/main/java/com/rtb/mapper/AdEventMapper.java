@@ -7,6 +7,8 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 广告事件回传 Mapper。
@@ -30,4 +32,14 @@ public interface AdEventMapper {
     long countEvent(@Param("adId") Long adId,
                     @Param("eventType") int eventType,
                     @Param("from") LocalDateTime from);
+
+    /** 按广告聚合当日曝光/点击，供统计看板列表（只读，不触碰竞价链路） */
+    @Select("SELECT ad_id AS adId, "
+            + "SUM(CASE WHEN event_type = 1 THEN 1 ELSE 0 END) AS impCnt, "
+            + "SUM(CASE WHEN event_type = 2 THEN 1 ELSE 0 END) AS clickCnt "
+            + "FROM ad_event WHERE created_at >= #{from} "
+            + "GROUP BY ad_id ORDER BY impCnt DESC, adId "
+            + "LIMIT #{limit}")
+    List<Map<String, Object>> aggregateCtr(@Param("from") LocalDateTime from,
+                                           @Param("limit") int limit);
 }

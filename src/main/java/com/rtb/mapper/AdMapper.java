@@ -41,7 +41,8 @@ public interface AdMapper {
     List<Ad> findCandidates(@Param("region") String region,
                             @Param("ageBucket") String ageBucket,
                             @Param("gender") String gender,
-                            @Param("interests") List<String> interests);
+                            @Param("interests") List<String> interests,
+                            @Param("limit") int limit);
 
     /**
      * 在投广告总数，M1 用于填充率与候选集规模的基线统计。

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>广告商自助报表</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; font-size: 13px; padding-left: 180px; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 180px; background: #0f172a; border-right: 1px solid #1e293b; z-index: 60; display: flex; flex-direction: column; }
+  .sidebar .brand { padding: 18px 20px; font-size: 15px; font-weight: 500; color: #fff; border-bottom: 1px solid #1e293b; }
+  .sidebar .brand small { display: block; font-size: 11px; color: #64748b; font-weight: 400; margin-top: 4px; }
+  .sidebar nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 9px; color: #94a3b8; text-decoration: none; font-size: 14px; cursor: pointer; transition: background .15s, color .15s; }
+  .sidebar nav a:hover { background: #1e293b; color: #e2e8f0; }
+  .sidebar nav a.on { background: #2563eb; color: #fff; }
+  .sidebar .ico { width: 16px; height: 16px; flex: 0 0 auto; }
+  .sidebar .foot { margin-top: auto; padding: 14px 20px; font-size: 11px; color: #475569; border-top: 1px solid #1e293b; }
+  body.in-frame { padding-left: 0; }
+  body.in-frame .sidebar { display: none; }
+  .top { background: #0f172a; color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .top h1 { font-size: 15px; font-weight: 500; }
+  .top input, .top select { padding: 6px 8px; border: 1px solid #334155; border-radius: 8px; background: #1e293b; color: #fff; font-size: 13px; }
+  .top label { font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 5px; }
+  .who { background: #1e293b; color: #cbd5e1; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+  .spacer { flex: 1; }
+  .btn { background: #2563eb; color: #fff; border: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .btn:hover { background: #1d4ed8; }
+  .btn.ghost { background: #475569; }
+  .wrap { flex: 1; overflow-y: auto; padding: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .kpi { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-left: 3px solid #cbd5e1; }
+  .kpi.blue { border-left-color: #2563eb; }
+  .kpi.green { border-left-color: #16a34a; }
+  .kpi.orange { border-left-color: #ea580c; }
+  .kpi.purple { border-left-color: #7c3aed; }
+  .kpi.teal { border-left-color: #0d9488; }
+  .kpi.slate { border-left-color: #475569; }
+  .kpi .k { font-size: 12px; color: #64748b; }
+  .kpi .v { font-size: 24px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .kpi .sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  .panel { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); padding: 16px; }
+  .panel h2 { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+  .panel .desc { font-size: 11px; color: #94a3b8; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+  th { color: #64748b; font-weight: 500; font-size: 12px; background: #f8fafc; position: sticky; top: 0; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .s1 { color: #15803d; background: #dcfce7; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .s2 { color: #475569; background: #e2e8f0; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .s3 { color: #991b1b; background: #fee2e2; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+  .empty { color: #94a3b8; text-align: center; padding: 50px 20px; line-height: 1.8; }
+  .empty b { color: #64748b; }
+  .hint { font-size: 11px; color: #94a3b8; margin-top: 10px; line-height: 1.7; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: pointer; }
+  .overlay .card { background: #fff; width: 340px; max-width: 90vw; border-radius: 14px; padding: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.2); cursor: default; }
+  .overlay h2 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+  .overlay .sub { color: #64748b; font-size: 12px; margin-bottom: 14px; line-height: 1.7; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; color: #64748b; margin-bottom: 4px; }
+  .field input { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; }
+  .msg { font-size: 12px; padding: 8px; border-radius: 8px; margin-top: 10px; display: none; }
+  .msg.err { background: #fee2e2; color: #991b1b; display: block; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">RTB 控制台<small>Bidding Engine</small></div>
+    <nav id="sideNav">
+      <a data-page="guide" onclick="goPage('guide')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        演示指引
+      </a>
+      <a data-page="bid" onclick="goPage('bid')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16"/></svg>
+        竞价页
+      </a>
+      <a data-page="admin" onclick="goPage('admin')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2" fill="currentColor" stroke="none"/></svg>
+        管理页
+      </a>
+      <a data-page="stats" onclick="goPage('stats')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        统计看板
+      </a>
+      <a data-page="advertiser" class="on" onclick="goPage('advertiser')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-3.3 3.6-6 8-6s8 2.7 8 6"/></svg>
+        我的报表
+      </a>
+    </nav>
+    <div class="foot">Spring Boot · JDK 17</div>
+  </aside>
+
+  <div id="login" class="overlay">
+    <div class="card">
+      <h2>广告商登录</h2>
+      <p class="sub">输入你的广告商 ID 查看投放报表。体验环境无需密码，<b>1 ~ 20000</b> 任意 ID 均可登录，只能看到自己的数据。</p>
+      <div class="field"><label>广告商 ID（1 ~ 20000）</label><input id="l-adv" type="text" placeholder="例如 1、10、500" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <button class="btn" style="width:100%" onclick="doLogin()">登录</button>
+      <div id="l-msg" class="msg"></div>
+    </div>
+  </div>
+
+  <div class="top">
+    <h1>广告商自助报表</h1>
+    <span id="who" class="who"></span>
+    <label>日期 <input id="f-date" type="date"></label>
+    <button class="btn" onclick="loadReport()">查询</button>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="authBtn" onclick="toggleAuth()">登录</button>
+  </div>
+
+  <div class="wrap" id="content">
+    <div class="cards">
+      <div class="kpi blue"><div class="k">当日消耗</div><div class="v" id="k-spend">-</div><div class="sub" id="s-spend">billing_event</div></div>
+      <div class="kpi green"><div class="k">曝光量</div><div class="v" id="k-imp">-</div><div class="sub">当日曝光回传</div></div>
+      <div class="kpi teal"><div class="k">点击量</div><div class="v" id="k-clk">-</div><div class="sub">当日点击回传</div></div>
+      <div class="kpi purple"><div class="k">点击率 CTR</div><div class="v" id="k-ctr">-</div><div class="sub">点击 / 曝光</div></div>
+      <div class="kpi orange"><div class="k">中标次数</div><div class="v" id="k-win">-</div><div class="sub" id="s-win">真实竞价胜出</div></div>
+      <div class="kpi slate"><div class="k">预算执行率</div><div class="v" id="k-budget">-</div><div class="sub" id="s-budget">日预算合计</div></div>
+    </div>
+    <div class="panel">
+      <h2>分广告明细</h2>
+      <div class="desc" id="detail-desc">我名下各广告的当日曝光、点击、消耗与状态</div>
+      <table>
+        <thead><tr>
+          <th>广告 ID</th><th>标题</th><th>状态</th><th>曝光</th><th>点击</th><th>CTR</th><th>消耗</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty hidden">名下还没有广告，去「管理页」投放一条再来查询。</div>
+      <div class="hint">口径说明：本页面只展示<b>当前登录广告商</b>的数据，所有指标按所选日期统计；预算执行率 = 当日消耗 ÷ 在投广告日预算合计。曝光/点击来自前端埋点回传，未回传则显示 0。</div>
+    </div>
+  </div>
+
+<script>
+function goPage(page) { location.href = 'index.html#' + page; }
+if (window.self !== window.top) document.body.classList.add('in-frame');
+
+let ME = null;
+const ST = { 1: '<span class="s1">在投</span>', 2: '<span class="s2">暂停</span>', 3: '<span class="s3">已耗尽</span>' };
+
+function fmt(n) { return Number(n || 0).toLocaleString('zh-CN'); }
+function money(n) { return '¥' + Number(n || 0).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m])); }
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+
+function doLogin() {
+  const raw = document.getElementById('l-adv').value.trim();
+  const m = document.getElementById('l-msg');
+  if (!/^\d+$/.test(raw)) { m.textContent = '请输入 1 ~ 20000 的数字广告商 ID'; m.className = 'msg err'; return; }
+  const adv = parseInt(raw, 10);
+  if (adv < 1 || adv > 20000) { m.textContent = '广告商 ID 需在 1 ~ 20000 之间'; m.className = 'msg err'; return; }
+  ME = adv;
+  try { sessionStorage.setItem('adv', String(ME)); } catch (e) {}
+  document.getElementById('who').textContent = '广告商 #' + ME;
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('content').classList.remove('hidden');
+  syncAuthBtn();
+  loadReport();
+}
+
+function logout() {
+  ME = null;
+  try { sessionStorage.removeItem('adv'); } catch (e) {}
+  // 清空上一位广告商的数据，绝不残留到下一位
+  ['k-spend','k-imp','k-clk','k-ctr','k-win','k-budget','s-spend','s-win','s-budget'].forEach(id => document.getElementById(id).textContent = '-');
+  document.getElementById('rows').innerHTML = '';
+  document.getElementById('empty').classList.add('hidden');
+  document.getElementById('who').textContent = '';
+  document.getElementById('content').classList.add('hidden');
+  syncAuthBtn();
+  document.getElementById('login').style.display = 'flex';
+}
+function syncAuthBtn() { document.getElementById('authBtn').textContent = ME == null ? '登录' : '退出'; }
+function toggleAuth() {
+  if (ME == null) {
+    document.getElementById('l-msg').className = 'msg';
+    document.getElementById('login').style.display = 'flex';
+  } else logout();
+}
+document.getElementById('login').addEventListener('click', e => {
+  if (e.target === document.getElementById('login')) document.getElementById('login').style.display = 'none';
+});
+
+async function loadReport() {
+  if (ME == null) return;
+  const date = document.getElementById('f-date').value || todayStr();
+  try {
+    const r = await fetch('/advertiser/report?advertiserId=' + ME + '&date=' + date + '&limit=100');
+    const j = await r.json();
+    if (j.code !== 0) throw new Error(j.msg || ('HTTP ' + r.status));
+    render(j.data);
+  } catch (e) {
+    document.getElementById('rows').innerHTML = '';
+    document.getElementById('empty').classList.remove('hidden');
+    document.getElementById('empty').innerHTML = '报表接口不可用：<b>' + e.message + '</b><br>请确认后端已启动且 jar 为最新版本。';
+  }
+}
+
+function render(d) {
+  document.getElementById('k-spend').textContent = money(d.spend);
+  document.getElementById('k-imp').textContent = fmt(d.impressions);
+  document.getElementById('k-clk').textContent = fmt(d.clicks);
+  document.getElementById('k-ctr').textContent = d.ctr == null ? '-' : Number(d.ctr).toFixed(2) + '%';
+  document.getElementById('k-win').textContent = fmt(d.winCount);
+  document.getElementById('k-budget').textContent = Number(d.budgetUsedPct || 0).toFixed(1) + '%';
+  document.getElementById('s-spend').textContent = fmt(d.billCount) + ' 笔账单 · ' + d.date;
+  document.getElementById('s-win').textContent = '均价 ' + money(d.avgPay);
+  document.getElementById('s-budget').textContent = '日预算合计 ' + money(d.dailyBudget) + ' · ' + fmt(d.activeCount) + '/' + fmt(d.adCount) + ' 条在投';
+
+  const ads = d.ads || [];
+  const tb = document.getElementById('rows');
+  if (!ads.length) {
+    tb.innerHTML = '';
+    document.getElementById('empty').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('empty').classList.add('hidden');
+  tb.innerHTML = ads.map(a => {
+    const ctr = Number(a.imp) ? (Number(a.clk) * 100 / Number(a.imp)).toFixed(2) + '%' : '-';
+    return '<tr>'
+      + '<td class="num">#' + esc(a.adId) + '</td>'
+      + '<td>' + esc(a.title) + '</td>'
+      + '<td>' + (ST[a.status] || esc(a.status)) + '</td>'
+      + '<td class="num">' + fmt(a.imp) + '</td>'
+      + '<td class="num">' + fmt(a.clk) + '</td>'
+      + '<td class="num">' + ctr + '</td>'
+      + '<td class="num">' + money(a.spend) + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+(function init() {
+  document.getElementById('f-date').value = todayStr();
+  // 不自动恢复登录态：每次打开/刷新都从未登录开始，状态只能由登录成功改成退出
+  ME = null;
+  document.getElementById('login').style.display = 'flex';
+  document.getElementById('content').classList.add('hidden');
+  syncAuthBtn();
+})();
+</script>
+</body>
+</html>
